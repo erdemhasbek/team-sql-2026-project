@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Database status{% endblock %}
+{% block content %}
+<h1 class="h3">Database connection</h1>
+<p class="text-success mb-1">Connected to <strong>{{ info.database }}</strong></p>
+<p class="text-muted small">{{ info.version }}</p>
+
+<h2 class="h5 mt-4">Rows per table <small class="text-muted">(raw SQL: SELECT COUNT(*) … UNION ALL …)</small></h2>
+<table class="table table-sm table-striped w-auto">
+  <thead><tr><th>Table</th><th class="text-end">Rows</th></tr></thead>
+  <tbody>
+  {% for r in counts %}
+    <tr><td>{{ r.table_name }}</td><td class="text-end">{{ "{:,}".format(r.row_count) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2 class="h5 mt-4">Reports implemented so far</h2>
+<ul>
+  <li><a href="{{ url_for('deliverables.overdue', brand_id=21) }}">Q-07 · Overdue deliverables of brand 21</a></li>
+  <li><a href="{{ url_for('deliverables.top_creators', brand_id=7, campaign_id=961) }}">Q-06 · Above-average creators of campaign 961 (brand 7)</a></li>
+</ul>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Top creators{% endblock %}
+{% block content %}
+<h1 class="h3">Creators above the campaign average · campaign {{ campaign_id }}</h1>
+<p class="text-muted">Q-06 · engagement rate = (likes + comments) / views, from the latest metric snapshot of each approved deliverable.</p>
+{% if rows %}
+<table class="table table-sm table-striped w-auto">
+  <thead><tr><th>Creator</th><th class="text-end">Views</th><th class="text-end">Interactions</th>
+    <th class="text-end">Clicks</th><th class="text-end">Engagement rate</th><th class="text-end">Cost per click</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.display_name }}</td><td class="text-end">{{ "{:,}".format(r.views) }}</td>
+      <td class="text-end">{{ "{:,}".format(r.interactions) }}</td><td class="text-end">{{ "{:,}".format(r.clicks) }}</td>
+      <td class="text-end">{{ r.engagement_rate }}</td><td class="text-end">{{ r.cost_per_click }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No creator is above the average (or the campaign has no metrics, or it does not belong to this brand).</p>
+{% endif %}
+{% endblock %}

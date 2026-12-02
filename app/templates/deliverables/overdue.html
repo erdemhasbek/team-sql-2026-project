@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Overdue deliverables{% endblock %}
+{% block content %}
+<h1 class="h3">Overdue deliverables · brand {{ brand_id }}</h1>
+<p class="text-muted">Q-07 · deliverables still waiting for the creator (pending or revision requested) after their due date.</p>
+{% if rows %}
+<table class="table table-sm table-striped">
+  <thead><tr><th>#</th><th>Deliverable</th><th>Creator</th><th>Campaign</th><th>Status</th>
+    <th>Due</th><th class="text-end">Days overdue</th><th class="text-end">Revision rounds</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.deliverable_id }}</td><td>{{ r.title }}</td><td>{{ r.display_name }}</td><td>{{ r.campaign }}</td>
+      <td>{{ r.status }}</td><td>{{ r.due_date }}</td><td class="text-end">{{ r.days_overdue }}</td>
+      <td class="text-end">{{ r.revision_rounds }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No overdue deliverables.</p>
+{% endif %}
+{% endblock %}
