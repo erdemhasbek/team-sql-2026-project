@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Creator–Brand Collaboration Platform</h1>
+<p>BBF 302E Database Systems · TeamSQL · Flask + PostgreSQL with raw SQL (psycopg 3, no ORM)</p>
+
+<h2>Database connection</h2>
+<table class="kv">
+  <tr><th>Status</th><td class="ok">connected</td></tr>
+  <tr><th>Database</th><td>{{ db.database }}</td></tr>
+  <tr><th>Server</th><td>{{ db.version.split(',')[0] }}</td></tr>
+  <tr><th>Server time</th><td>{{ db.server_time.strftime('%Y-%m-%d %H:%M:%S %Z') }}</td></tr>
+</table>
+
+<h2>Rows per table</h2>
+<p class="muted">Read live with one raw SQL query (<code>SELECT count(*) … UNION ALL …</code>) on every page load.
+JSON version: <a href="{{ url_for('main.db_check') }}">/api/db-check</a></p>
+<table>
+  <tr><th>Table</th><th class="num">Rows</th></tr>
+  {% for t in db.tables %}<tr><td>{{ t.table_name }}</td><td class="num">{{ "{:,}".format(t.row_count) }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

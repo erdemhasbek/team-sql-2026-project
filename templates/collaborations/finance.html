@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Financial report{% endblock %}
+{% block content %}
+<h1>Campaign financial report (Q-05){% if brand %} · {{ brand.company_name }}{% endif %}</h1>
+{% if brands %}
+<form method="get" class="filters">
+  <label>Brand
+    <select name="brand_id" onchange="this.form.submit()">
+      {% for b in brands %}<option value="{{ b.brand_id }}" {% if brand and b.brand_id == brand.brand_id %}selected{% endif %}>{{ b.company_name }} ({{ b.email }})</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button>Show</button></noscript>
+</form>
+{% endif %}
+{% if not brand %}
+  <p class="muted">No brand profile found.</p>
+{% else %}
+<table>
+  <tr><th>Campaign</th><th>Status</th><th class="num">Budget</th><th class="num">Collab.</th><th class="num">Cancelled</th>
+      <th class="num">Committed</th><th class="num">Paid</th><th class="num">Pending</th><th class="num">Outstanding</th><th class="num">Uncommitted budget</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.title }}</td><td>{{ r.status }}</td><td class="num">{{ "{:,.2f}".format(r.budget) }}</td>
+      <td class="num">{{ r.collaborations }}</td><td class="num">{{ r.cancelled }}</td>
+      <td class="num">{{ "{:,.2f}".format(r.committed) }}</td><td class="num">{{ "{:,.2f}".format(r.paid) }}</td>
+      <td class="num">{{ "{:,.2f}".format(r.pending) }}</td><td class="num">{{ "{:,.2f}".format(r.outstanding) }}</td>
+      <td class="num">{{ "{:,.2f}".format(r.uncommitted_budget) }}</td></tr>
+  {% else %}
+  <tr><td colspan="10" class="muted">This brand has no campaigns yet.</td></tr>
+  {% endfor %}
+  {% if rows %}
+  <tr class="total"><td colspan="2">Total</td><td class="num">{{ "{:,.2f}".format(totals.budget) }}</td>
+      <td class="num">{{ totals.collaborations }}</td><td class="num">{{ totals.cancelled }}</td>
+      <td class="num">{{ "{:,.2f}".format(totals.committed) }}</td><td class="num">{{ "{:,.2f}".format(totals.paid) }}</td>
+      <td class="num">{{ "{:,.2f}".format(totals.pending) }}</td><td class="num">{{ "{:,.2f}".format(totals.outstanding) }}</td>
+      <td class="num">{{ "{:,.2f}".format(totals.uncommitted_budget) }}</td></tr>
+  {% endif %}
+</table>
+<p class="muted">Committed = agreed fees of collaborations that are not cancelled. Paid / pending = payments with that status
+(paid also counts money already paid on a deal that was cancelled later). Outstanding = agreed fee − paid, summed over
+the collaborations that are not cancelled (what is still owed to creators). Uncommitted budget = budget − committed.</p>
+{% endif %}
+{% endblock %}
