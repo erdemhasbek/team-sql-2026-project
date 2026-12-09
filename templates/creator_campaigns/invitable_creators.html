@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Invitable creators{% endblock %}
+{% block content %}
+<h1>Creators for {{ campaign.title }}</h1>
+<form method="get" class="filters">
+  <label>Minimum followers
+    <input name="min_followers" type="number" min="0" value="{{ filters.min_followers }}">
+  </label>
+  <label>Maximum followers
+    <input name="max_followers" type="number" min="0" value="{{ filters.max_followers }}">
+  </label>
+  <button type="submit">Filter</button>
+</form>
+{% if rows %}
+<p class="muted">{{ total }} eligible creator(s)</p>
+<table>
+  <tr><th>Creator</th><th>Platform</th><th class="num">Followers</th><th></th></tr>
+  {% for creator in rows %}
+  <tr>
+    <td>{{ creator.display_name }}</td>
+    <td>{{ creator.main_platform }}</td>
+    <td class="num">{{ creator.follower_count }}</td>
+    <td><a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id) }}">View profile</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No eligible creators found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('creator_campaigns.invitable_creators', campaign_id=campaign.campaign_id, page=page-1, min_followers=filters.min_followers, max_followers=filters.max_followers) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('creator_campaigns.invitable_creators', campaign_id=campaign.campaign_id, page=page+1, min_followers=filters.min_followers, max_followers=filters.max_followers) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

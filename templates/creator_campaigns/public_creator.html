@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ creator.display_name }}{% endblock %}
+{% block content %}
+<h1>{{ creator.display_name }}</h1>
+<p><strong>Platform:</strong> {{ creator.main_platform }}</p>
+<p><strong>Followers:</strong> {{ "{:,}".format(creator.follower_count) }}</p>
+<p><strong>Niches:</strong>
+  {% if creator.niches %}
+    {{ creator.niches | join(", ") }}
+  {% else %}
+    <span class="muted">No niches listed</span>
+  {% endif %}
+</p>
+{% if creator.bio %}<p>{{ creator.bio }}</p>{% endif %}
+{% endblock %}

@@ -13,6 +13,8 @@ If any statement inside the block raises an error, everything in the block is ro
 All values are passed as parameters (%(name)s placeholders); SQL text is never built from user input,
 which prevents SQL injection (NFR-03).
 """
+from __future__ import annotations
+
 import psycopg
 from flask import current_app, g, request
 from psycopg.rows import dict_row

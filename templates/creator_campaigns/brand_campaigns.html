@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}My campaigns{% endblock %}
+{% block content %}
+<h1>My campaigns</h1>
+<p><a href="{{ url_for('creator_campaigns.campaign_create') }}"><button type="button">New campaign</button></a></p>
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      <option value="open" {% if status == "open" %}selected{% endif %}>Open</option>
+      <option value="closed" {% if status == "closed" %}selected{% endif %}>Closed</option>
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+{% if rows %}
+<table>
+  <tr><th>Campaign</th><th>Niche</th><th>Status</th><th class="num">Budget</th><th>Dates</th><th class="num">Applications</th><th></th></tr>
+  {% for campaign in rows %}
+  <tr>
+    <td>{{ campaign.title }}</td>
+    <td>{{ campaign.niche }}</td>
+    <td><span class="badge">{{ campaign.status }}</span></td>
+    <td class="num">{{ campaign.budget }}</td>
+    <td>{{ campaign.start_date }} – {{ campaign.end_date }}</td>
+    <td class="num">{{ campaign.application_count }}</td>
+    <td class="actions"><a href="{{ url_for('creator_campaigns.brand_campaign_detail', campaign_id=campaign.campaign_id) }}">Open</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No campaigns found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('creator_campaigns.brand_campaigns', page=page-1, status=status) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('creator_campaigns.brand_campaigns', page=page+1, status=status) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

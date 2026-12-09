@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ campaign.title }}{% endblock %}
+{% block content %}
+<h1>{{ campaign.title }}</h1>
+<p><strong>Brand:</strong> {{ campaign.company_name }}</p>
+<p><strong>Niche:</strong> {{ campaign.niche }}</p>
+<p><strong>Status:</strong> <span class="badge">{{ campaign.status }}</span></p>
+<p><strong>Budget:</strong> {{ campaign.budget }}</p>
+<p><strong>Dates:</strong> {{ campaign.start_date }} – {{ campaign.end_date }}</p>
+<h2>Requirements</h2>
+<p>{{ campaign.requirements }}</p>
+<p>
+  <a href="{{ url_for('creator_campaigns.campaign_edit', campaign_id=campaign.campaign_id) }}"><button type="button">Edit</button></a>
+  {% if campaign.status == "open" %}
+  <form method="post" action="{{ url_for('creator_campaigns.campaign_status', campaign_id=campaign.campaign_id, status='close') }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Close</button>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('creator_campaigns.campaign_status', campaign_id=campaign.campaign_id, status='reopen') }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Reopen</button>
+  </form>
+  {% endif %}
+  {% if campaign.status == "open" %}
+  <a href="{{ url_for('creator_campaigns.invitable_creators', campaign_id=campaign.campaign_id) }}"><button type="button">Invitable creators</button></a>
+  {% endif %}
+  <form method="post" action="{{ url_for('creator_campaigns.campaign_delete', campaign_id=campaign.campaign_id) }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="danger" onclick="return confirm('Delete this campaign?')">Delete</button>
+  </form>
+</p>
+{% endblock %}

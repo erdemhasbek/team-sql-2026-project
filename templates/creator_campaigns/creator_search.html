@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Creator search{% endblock %}
+{% block content %}
+<h1>Search creators</h1>
+<form method="get" class="filters">
+  <label>Niche
+    <select name="niche_id">
+      <option value="">All niches</option>
+      {% for niche in niches %}
+      <option value="{{ niche.niche_id }}" {% if filters.niche_id == (niche.niche_id|string) %}selected{% endif %}>{{ niche.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Platform
+    <select name="platform">
+      <option value="">All platforms</option>
+      {% for platform in platforms %}
+      <option value="{{ platform }}" {% if filters.platform == platform %}selected{% endif %}>{{ platform }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Minimum followers
+    <input name="min_followers" type="number" min="0" value="{{ filters.min_followers }}">
+  </label>
+  <label>Maximum followers
+    <input name="max_followers" type="number" min="0" value="{{ filters.max_followers }}">
+  </label>
+  <button type="submit">Search</button>
+</form>
+{% if rows %}
+<p class="muted">{{ total }} active creator(s)</p>
+<table>
+  <tr><th>Creator</th><th>Platform</th><th class="num">Followers</th><th></th></tr>
+  {% for creator in rows %}
+  <tr>
+    <td><strong>{{ creator.display_name }}</strong>{% if creator.bio %}<br><span class="muted">{{ creator.bio }}</span>{% endif %}</td>
+    <td>{{ creator.main_platform }}</td>
+    <td class="num">{{ creator.follower_count }}</td>
+    <td><a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id) }}">View profile</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No active creators match these filters.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('creator_campaigns.creator_search', page=page-1, niche_id=filters.niche_id, platform=filters.platform, min_followers=filters.min_followers, max_followers=filters.max_followers) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('creator_campaigns.creator_search', page=page+1, niche_id=filters.niche_id, platform=filters.platform, min_followers=filters.min_followers, max_followers=filters.max_followers) }}">Next</a>{% endif %}
+</div>
+{% endblock %}
