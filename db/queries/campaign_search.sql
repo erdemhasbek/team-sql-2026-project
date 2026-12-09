@@ -13,7 +13,9 @@ WHERE c.status = 'open' AND u.status = 'active'
   AND (%(max_budget)s::numeric IS NULL OR c.budget <= %(max_budget)s)
   AND (%(start_from)s::date IS NULL OR c.start_date >= %(start_from)s)
   AND (%(end_to)s::date IS NULL OR c.end_date <= %(end_to)s)
-  AND (%(keyword)s::text IS NULL OR c.requirements ILIKE '%%' || %(keyword)s || '%%')
+  AND (%(keyword)s::text IS NULL OR
+       c.title ILIKE '%%' || %(keyword)s || '%%'
+       OR c.requirements ILIKE '%%' || %(keyword)s || '%%')
 GROUP BY c.campaign_id, b.company_name, n.name
 ORDER BY c.start_date, c.campaign_id
 LIMIT 20 OFFSET %(offset)s;

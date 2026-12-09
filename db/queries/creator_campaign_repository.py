@@ -33,26 +33,42 @@ def create_campaign(conn, brand_id, niche_id, title, requirements, budget, start
 
 def edit_campaign(conn, brand_id, campaign_id, niche_id, title, requirements, budget, start_date, end_date):
     return conn.execute('''UPDATE campaigns SET niche_id=%s,title=%s,requirements=%s,budget=%s,start_date=%s,end_date=%s
-        WHERE campaign_id=%s AND brand_id=%s AND EXISTS(SELECT 1 FROM users WHERE user_id=%s AND status='active') RETURNING campaign_id''',
+        WHERE campaign_id=%s AND brand_id=%s
+          AND EXISTS(SELECT 1 FROM users WHERE user_id=%s AND role='brand' AND status='active')
+        RETURNING campaign_id''',
         (niche_id,title,requirements,budget,start_date,end_date,campaign_id,brand_id,brand_id)).fetchone()
 
 def set_campaign_status(conn, brand_id, campaign_id, status):
     if status not in ('open','closed'):
         raise ValueError('Invalid status')
     with conn.transaction():
-        row=conn.execute('''UPDATE campaigns SET status=%s WHERE campaign_id=%s AND brand_id=%s
-            AND EXISTS(SELECT 1 FROM users WHERE user_id=%s AND status='active') RETURNING campaign_id''',
-            (status,campaign_id,brand_id,brand_id)).fetchone()
+        campaign=conn.execute('''SELECT c.campaign_id
+            FROM campaigns c JOIN users u ON u.user_id=c.brand_id
+            WHERE c.campaign_id=%s AND c.brand_id=%s
+              AND u.role='brand' AND u.status='active'
+            FOR UPDATE OF c''',(campaign_id,brand_id)).fetchone()
+        if not campaign:
+            return None
+        row=conn.execute('''UPDATE campaigns SET status=%s
+            WHERE campaign_id=%s AND brand_id=%s AND status<>%s
+            RETURNING campaign_id''',(status,campaign_id,brand_id,status)).fetchone()
         if row and status=='closed':
             conn.execute("UPDATE applications SET status='cancelled',resolved_at=now() WHERE campaign_id=%s AND status='pending'",(campaign_id,))
             conn.execute("UPDATE invitations SET status='cancelled',resolved_at=now() WHERE campaign_id=%s AND status='pending'",(campaign_id,))
         return row
 
 def delete_campaign(conn, brand_id, campaign_id):
-    # Existing business records cause FK RESTRICT; caller handles the exception.
-    return conn.execute('''DELETE FROM campaigns WHERE campaign_id=%s AND brand_id=%s
-        AND EXISTS(SELECT 1 FROM users WHERE user_id=%s AND status='active') RETURNING campaign_id''',
-        (campaign_id,brand_id,brand_id)).fetchone()
+    with conn.transaction():
+        campaign=conn.execute('''SELECT c.campaign_id
+            FROM campaigns c JOIN users u ON u.user_id=c.brand_id
+            WHERE c.campaign_id=%s AND c.brand_id=%s
+              AND u.role='brand' AND u.status='active'
+            FOR UPDATE OF c''',(campaign_id,brand_id)).fetchone()
+        if not campaign:
+            return None
+        return conn.execute('''DELETE FROM campaigns
+            WHERE campaign_id=%s AND brand_id=%s RETURNING campaign_id''',
+            (campaign_id,brand_id)).fetchone()
 
 def search_campaigns(conn, *, niche_id=None,min_budget=None,max_budget=None,start_from=None,end_to=None,keyword=None,offset=0):
     params=locals().copy(); params.pop('conn')

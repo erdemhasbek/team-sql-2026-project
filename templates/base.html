@@ -15,6 +15,18 @@
     {% if g.user and has_endpoint('collaborations.list_collaborations') %}
       <a href="{{ url_for('collaborations.list_collaborations') }}">Collaborations</a>
     {% endif %}
+    {% if g.user and g.user.role == 'creator' and has_endpoint('creator_campaigns.creator_profile') %}
+      <a href="{{ url_for('creator_campaigns.creator_profile') }}">My creator profile</a>
+    {% endif %}
+    {% if g.user and g.user.role == 'brand' and has_endpoint('creator_campaigns.brand_campaigns') %}
+      <a href="{{ url_for('creator_campaigns.brand_campaigns') }}">My campaigns</a>
+    {% endif %}
+    {% if g.user and g.user.role == 'brand' and has_endpoint('creator_campaigns.creator_search') %}
+      <a href="{{ url_for('creator_campaigns.creator_search') }}">Find creators</a>
+    {% endif %}
+    {% if has_endpoint('creator_campaigns.campaign_search') %}
+      <a href="{{ url_for('creator_campaigns.campaign_search') }}">Campaigns</a>
+    {% endif %}
     {% if g.user and g.user.role in ('brand', 'admin') and has_endpoint('collaborations.finance_report') %}
       <a href="{{ url_for('collaborations.finance_report') }}">Financial report</a>
     {% endif %}

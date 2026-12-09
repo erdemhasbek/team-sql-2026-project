@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Creator profile{% endblock %}
+{% block content %}
+<h1>{{ "Edit" if creator.creator_id else "Create" }} creator profile</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Display name
+    <input name="display_name" maxlength="100" required value="{{ creator.display_name or '' }}">
+  </label>
+  <label>Bio
+    <textarea name="bio" rows="4">{{ creator.bio or '' }}</textarea>
+  </label>
+  <label>Main platform
+    <select name="main_platform" required>
+      {% for platform in platforms %}
+      <option value="{{ platform }}" {% if creator.main_platform == platform %}selected{% endif %}>{{ platform }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Follower count
+    <input name="follower_count" type="number" min="0" required value="{{ creator.follower_count }}">
+  </label>
+  <fieldset>
+    <legend>Niches</legend>
+    {% for niche in niches %}
+    <label>
+      <input type="checkbox" name="niche_ids" value="{{ niche.niche_id }}"
+             {% if niche.niche_id in selected %}checked{% endif %}>
+      {{ niche.name }}
+    </label>
+    {% endfor %}
+  </fieldset>
+  <button type="submit">Save profile</button>
+</form>
+{% endblock %}

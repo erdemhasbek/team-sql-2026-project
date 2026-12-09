@@ -15,7 +15,8 @@ A module that has not been pushed yet is skipped, so the app runs with whatever 
 """
 import importlib
 
-MODULES = ("main", "auth", "brands", "niches", "admin", "collaborations")
+MODULES = ("main", "auth", "brands", "niches", "admin", "collaborations",
+           "creator_campaigns")
 
 
 def register_blueprints(app):

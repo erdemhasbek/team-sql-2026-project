@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Campaign search{% endblock %}
+{% block content %}
+<h1>Open campaigns</h1>
+<form method="get" class="filters">
+  <label>Keyword
+    <input name="keyword" value="{{ filters.keyword }}" maxlength="150">
+  </label>
+  <label>Niche
+    <select name="niche_id">
+      <option value="">All niches</option>
+      {% for niche in niches %}
+      <option value="{{ niche.niche_id }}" {% if filters.niche_id == (niche.niche_id|string) %}selected{% endif %}>{{ niche.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Minimum budget
+    <input name="min_budget" type="number" min="0.01" step="0.01" value="{{ filters.min_budget }}">
+  </label>
+  <label>Maximum budget
+    <input name="max_budget" type="number" min="0.01" step="0.01" value="{{ filters.max_budget }}">
+  </label>
+  <label>Start from
+    <input name="start_from" type="date" value="{{ filters.start_from }}">
+  </label>
+  <label>End by
+    <input name="end_to" type="date" value="{{ filters.end_to }}">
+  </label>
+  <button type="submit">Search</button>
+</form>
+{% if rows %}
+<p class="muted">{{ total }} matching campaign(s)</p>
+<table>
+  <tr><th>Campaign</th><th>Brand</th><th>Niche</th><th class="num">Budget</th><th>Dates</th><th class="num">Applications</th></tr>
+  {% for campaign in rows %}
+  <tr>
+    <td><strong>{{ campaign.title }}</strong><br><span class="muted">{{ campaign.requirements }}</span></td>
+    <td>{{ campaign.company_name }}</td>
+    <td>{{ campaign.niche }}</td>
+    <td class="num">{{ campaign.budget }}</td>
+    <td>{{ campaign.start_date }} – {{ campaign.end_date }}</td>
+    <td class="num">{{ campaign.application_count }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No open campaigns match these filters.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('creator_campaigns.campaign_search', page=page-1, niche_id=filters.niche_id, min_budget=filters.min_budget, max_budget=filters.max_budget, start_from=filters.start_from, end_to=filters.end_to, keyword=filters.keyword) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('creator_campaigns.campaign_search', page=page+1, niche_id=filters.niche_id, min_budget=filters.min_budget, max_budget=filters.max_budget, start_from=filters.start_from, end_to=filters.end_to, keyword=filters.keyword) }}">Next</a>{% endif %}
+</div>
+{% endblock %}
