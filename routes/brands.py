@@ -1,4 +1,5 @@
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from __future__ import annotations
 
 from db import PAGE_SIZE, execute, page_number, query_all, query_one
 from security import role_required
