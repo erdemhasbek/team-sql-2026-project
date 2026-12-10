@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ "My earnings" if g.user.role == 'creator' else "Payments" }}{% endblock %}
+{% block content %}
+<h1>{{ "My earnings" if g.user.role == 'creator' else "Payments" }}</h1>
+<p class="muted">
+  {% if g.user.role == 'creator' %}Payments recorded for your collaborations.{% elif g.user.role == 'brand' %}Payments recorded for the collaborations of your campaigns.{% else %}All recorded payments.{% endif %}
+  Payments are recorded on the platform, not transferred.
+</p>
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+{% if rows %}
+<p><strong>Paid:</strong> {{ totals.total_paid }} · <strong>Pending:</strong> {{ totals.total_pending }} · <strong>Failed:</strong> {{ totals.total_failed }}
+  <span class="muted">({{ total_rows }} payment(s))</span></p>
+<table>
+  <tr><th>#</th><th>Campaign</th><th>{{ "Brand" if g.user.role == 'creator' else "Creator" }}</th><th class="num">Amount</th>
+      <th>Status</th><th>Recorded</th><th>Paid</th><th>Note</th><th></th></tr>
+  {% for p in rows %}
+  <tr>
+    <td>{{ p.payment_id }}</td>
+    <td>{{ p.campaign }}</td>
+    <td>{{ p.brand if g.user.role == 'creator' else p.creator }}</td>
+    <td class="num">{{ p.amount }}</td>
+    <td><span class="badge {{ p.status }}">{{ p.status }}</span></td>
+    <td>{{ p.recorded_at.strftime('%Y-%m-%d') }}</td>
+    <td>{{ p.paid_at.strftime('%Y-%m-%d') if p.paid_at else '' }}</td>
+    <td>{{ p.note or '' }}</td>
+    <td class="actions"><a href="{{ url_for('collaborations.show_collaboration', collaboration_id=p.collaboration_id) }}">Collaboration</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No payments found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('collaborations.payment_history', page=page-1, status=filters.status) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('collaborations.payment_history', page=page+1, status=filters.status) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

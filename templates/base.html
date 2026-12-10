@@ -27,8 +27,11 @@
     {% if has_endpoint('creator_campaigns.campaign_search') %}
       <a href="{{ url_for('creator_campaigns.campaign_search') }}">Campaigns</a>
     {% endif %}
+    {% if g.user and has_endpoint('collaborations.payment_history') %}
+      <a href="{{ url_for('collaborations.payment_history') }}">{{ "My earnings" if g.user.role == 'creator' else "Payments" }}</a>
+    {% endif %}
     {% if g.user and g.user.role in ('brand', 'admin') and has_endpoint('collaborations.finance_report') %}
-      <a href="{{ url_for('collaborations.finance_report') }}">Financial report</a>
+      <a href="{{ url_for('collaborations.finance_report') }}">Campaign report</a>
     {% endif %}
     {% if g.user and g.user.role == 'brand' and has_endpoint('brands.edit_profile') %}<a href="{{ url_for('brands.edit_profile') }}">My brand profile</a>{% endif %}
     {% if g.user and g.user.role == 'admin' %}
@@ -51,7 +54,7 @@
     {% endif %}
   </nav>
 </header>
-<main>
+<main class="{% block main_class %}{% endblock %}">
   {% for category, message in get_flashed_messages(with_categories=true) %}
     <p class="flash {{ category }}">{{ message }}</p>
   {% endfor %}

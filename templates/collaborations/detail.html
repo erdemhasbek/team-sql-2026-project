@@ -1,72 +1,92 @@
 {% extends "base.html" %}
 {% block title %}Collaboration {{ co.collaboration_id }}{% endblock %}
 {% block content %}
-<h1>Collaboration #{{ co.collaboration_id }} <span class="badge {{ co.status }}">{{ co.status }}</span></h1>
-<table class="kv">
-  <tr><th>Campaign</th><td>{{ co.campaign }}</td></tr>
-  <tr><th>Brand</th><td>{{ co.brand }}</td></tr>
-  <tr><th>Creator</th><td>{{ co.creator }}</td></tr>
-  <tr><th>Source</th><td>{% if co.application_id %}application #{{ co.application_id }}{% else %}invitation #{{ co.invitation_id }}{% endif %}</td></tr>
-  <tr><th>Started</th><td>{{ co.created_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>
-  {% if co.ended_at %}<tr><th>Ended</th><td>{{ co.ended_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endif %}
-  <tr><th>Deliverables</th><td>{{ deliverables.approved }} of {{ deliverables.total }} approved</td></tr>
-</table>
+<h1>Collaboration #{{ co.collaboration_id }}</h1>
+<p><strong>Status:</strong> <span class="badge {{ co.status }}">{{ co.status }}</span></p>
+<p><strong>Campaign:</strong> {{ co.campaign }}</p>
+<p><strong>Brand:</strong> {{ co.brand }}</p>
+<p><strong>Creator:</strong> {{ co.creator }}</p>
+<p><strong>Source:</strong> {% if co.application_id %}application #{{ co.application_id }}{% else %}invitation #{{ co.invitation_id }}{% endif %}</p>
+<p><strong>Dates:</strong> {{ co.created_at.strftime('%Y-%m-%d %H:%M') }} – {{ co.ended_at.strftime('%Y-%m-%d %H:%M') if co.ended_at else 'ongoing' }}</p>
+<p><strong>Deliverables:</strong> {{ deliverables.approved }} of {{ deliverables.total }} approved</p>
 
 <h2>Money</h2>
-<table class="kv">
-  <tr><th>Agreed fee</th><td class="num">{{ "{:,.2f}".format(co.agreed_fee) }}</td></tr>
-  <tr><th>Paid</th><td class="num">{{ "{:,.2f}".format(co.paid) }}</td></tr>
-  <tr><th>Pending</th><td class="num">{{ "{:,.2f}".format(co.pending) }}</td></tr>
-  <tr><th>Still available</th><td class="num">{{ "{:,.2f}".format(available) }}</td></tr>
-</table>
+<p><strong>Agreed fee:</strong> {{ co.agreed_fee }}</p>
+<p><strong>Paid:</strong> {{ co.paid }}</p>
+<p><strong>Pending:</strong> {{ co.pending }}</p>
+<p><strong>Still available:</strong> {{ available }}</p>
 
 <h2>Payments</h2>
+{% if payments %}
 <table>
-  <tr><th>#</th><th class="num">Amount</th><th>Status</th><th>Note</th><th>Recorded</th><th>Paid</th><th>Actions</th></tr>
+  <tr><th>#</th><th class="num">Amount</th><th>Status</th><th>Note</th><th>Recorded</th><th>Paid</th><th></th></tr>
   {% for p in payments %}
   <tr>
-    <td>{{ p.payment_id }}</td><td class="num">{{ "{:,.2f}".format(p.amount) }}</td><td>{{ p.status }}</td>
-    <td>{{ p.note or '' }}</td><td>{{ p.recorded_at.strftime('%Y-%m-%d') }}</td>
+    <td>{{ p.payment_id }}</td>
+    <td class="num">{{ p.amount }}</td>
+    <td><span class="badge {{ p.status }}">{{ p.status }}</span></td>
+    <td>{{ p.note or '' }}</td>
+    <td>{{ p.recorded_at.strftime('%Y-%m-%d') }}</td>
     <td>{{ p.paid_at.strftime('%Y-%m-%d') if p.paid_at else '' }}</td>
     <td class="actions">
       {% if is_brand and p.status == 'pending' and co.status != 'cancelled' %}
-        <form method="post" action="{{ url_for('collaborations.mark_paid', payment_id=p.payment_id) }}" class="inline">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Mark paid</button></form>
-        <form method="post" action="{{ url_for('collaborations.mark_failed', payment_id=p.payment_id) }}" class="inline">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Mark failed</button></form>
+      <form method="post" action="{{ url_for('collaborations.mark_paid', payment_id=p.payment_id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Mark paid</button>
+      </form>
+      <form method="post" action="{{ url_for('collaborations.mark_failed', payment_id=p.payment_id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger">Mark failed</button>
+      </form>
       {% endif %}
-      {% if g.user.role == 'admin' %}
-        <form method="post" action="{{ url_for('collaborations.delete_payment', payment_id=p.payment_id) }}" class="inline"
-              onsubmit='return confirm({{ ("Delete payment #" ~ p.payment_id ~ "?")|tojson }});'>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Delete</button></form>
+      {% if g.user.role == 'admin' and p.status != 'paid' %}
+      <form method="post" action="{{ url_for('collaborations.delete_payment', payment_id=p.payment_id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger" onclick="return confirm('Delete this payment?')">Delete</button>
+      </form>
       {% endif %}
     </td>
   </tr>
-  {% else %}
-  <tr><td colspan="7" class="muted">No payments yet.</td></tr>
   {% endfor %}
 </table>
+{% else %}
+<p class="muted">No payments recorded yet.</p>
+{% endif %}
 
 {% if is_brand and co.status != 'cancelled' %}
 <h2>Record a payment</h2>
 <form method="post" action="{{ url_for('collaborations.record_payment', collaboration_id=co.collaboration_id) }}" class="card">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <label>Amount (at most {{ "{:,.2f}".format(available) }}) <input name="amount" inputmode="decimal" required placeholder="e.g. 500.00"></label>
-  <label>Note (optional) <input name="note" maxlength="500"></label>
-  <button>Record as pending</button>
+  <label>Amount (at most {{ available }})
+    <input name="amount" inputmode="decimal" required value="{{ form.amount or '' }}" placeholder="e.g. 500.00"
+           {% if form_errors.amount %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if form_errors.amount %}<span class="field-error">{{ form_errors.amount }}</span>{% endif %}
+  </label>
+  <label>Note (optional)
+    <input name="note" maxlength="500" value="{{ form.note or '' }}"
+           {% if form_errors.note %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if form_errors.note %}<span class="field-error">{{ form_errors.note }}</span>{% endif %}
+  </label>
+  <button type="submit">Record as pending</button>
 </form>
 {% endif %}
 
 {% if co.status == 'active' and (is_brand or is_creator) %}
 <h2>Finish the collaboration</h2>
-<p class="muted">Complete: at least one deliverable and all approved (brand only). Cancel: only while no deliverable is approved; pending payments become failed.</p>
-{% if is_brand %}
-<form method="post" action="{{ url_for('collaborations.complete', collaboration_id=co.collaboration_id) }}" class="inline">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Complete</button></form>
+<p class="muted">Complete: the brand, when at least one deliverable exists and all are approved.
+Cancel: either party, while no deliverable is approved; pending payments become failed.</p>
+<p>
+  {% if is_brand %}
+  <form method="post" action="{{ url_for('collaborations.complete', collaboration_id=co.collaboration_id) }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Complete</button>
+  </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('collaborations.cancel', collaboration_id=co.collaboration_id) }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="danger" onclick="return confirm('Cancel this collaboration?')">Cancel collaboration</button>
+  </form>
+</p>
 {% endif %}
-<form method="post" action="{{ url_for('collaborations.cancel', collaboration_id=co.collaboration_id) }}" class="inline"
-      onsubmit="return confirm('Cancel this collaboration?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Cancel collaboration</button></form>
-{% endif %}
-<p><a href="{{ url_for('collaborations.list_collaborations') }}">← All collaborations</a></p>
+<p><a href="{{ url_for('collaborations.list_collaborations') }}">Back to collaborations</a></p>
 {% endblock %}

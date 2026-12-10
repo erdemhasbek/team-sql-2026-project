@@ -2,35 +2,46 @@
 {% block title %}Collaborations{% endblock %}
 {% block content %}
 <h1>Collaborations</h1>
-<p class="muted">{% if g.user.role == 'brand' %}Collaborations of your campaigns.{% elif g.user.role == 'creator' %}Your collaborations.{% else %}All collaborations.{% endif %}</p>
+<p class="muted">
+  {% if g.user.role == 'brand' %}Collaborations of your campaigns.{% elif g.user.role == 'creator' %}Your collaborations.{% else %}All collaborations.{% endif %}
+</p>
 <form method="get" class="filters">
   <label>Status
-    <select name="status" onchange="this.form.submit()">
+    <select name="status">
       <option value="">All</option>
-      {% for s in statuses %}<option {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      {% for s in statuses %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
     </select>
   </label>
-  <noscript><button>Filter</button></noscript>
+  {% if filters.campaign_id %}
+  <input type="hidden" name="campaign_id" value="{{ filters.campaign_id }}">
+  <span class="muted">Campaign #{{ filters.campaign_id }} · <a href="{{ url_for('collaborations.list_collaborations', status=filters.status) }}">show all campaigns</a></span>
+  {% endif %}
+  <button type="submit">Filter</button>
 </form>
+{% if rows %}
 <table>
   <tr><th>#</th><th>Campaign</th><th>Brand</th><th>Creator</th><th>Status</th>
-      <th class="num">Agreed fee</th><th class="num">Paid</th><th class="num">Pending</th><th>Since</th></tr>
-  {% for r in rows %}
-  <tr class="{{ r.status }}">
-    <td><a href="{{ url_for('collaborations.show_collaboration', collaboration_id=r.collaboration_id) }}">{{ r.collaboration_id }}</a></td>
-    <td>{{ r.campaign }}</td><td>{{ r.brand }}</td><td>{{ r.creator }}</td><td>{{ r.status }}</td>
-    <td class="num">{{ "{:,.2f}".format(r.agreed_fee) }}</td>
-    <td class="num">{{ "{:,.2f}".format(r.paid) }}</td>
-    <td class="num">{{ "{:,.2f}".format(r.pending) }}</td>
-    <td>{{ r.created_at.strftime('%Y-%m-%d') }}</td>
+      <th class="num">Agreed fee</th><th class="num">Paid</th><th class="num">Pending</th><th>Since</th><th></th></tr>
+  {% for c in rows %}
+  <tr class="{{ c.status }}">
+    <td>{{ c.collaboration_id }}</td>
+    <td>{{ c.campaign }}</td>
+    <td>{{ c.brand }}</td>
+    <td>{{ c.creator }}</td>
+    <td><span class="badge {{ c.status }}">{{ c.status }}</span></td>
+    <td class="num">{{ c.agreed_fee }}</td>
+    <td class="num">{{ c.paid }}</td>
+    <td class="num">{{ c.pending }}</td>
+    <td>{{ c.created_at.strftime('%Y-%m-%d') }}</td>
+    <td class="actions"><a href="{{ url_for('collaborations.show_collaboration', collaboration_id=c.collaboration_id) }}">Open</a></td>
   </tr>
-  {% else %}
-  <tr><td colspan="9" class="muted">No collaborations found.</td></tr>
   {% endfor %}
 </table>
-<p class="pager">
-  {% if page > 1 %}<a href="{{ url_for('collaborations.list_collaborations', status=status, page=page-1) }}">← Previous</a>{% endif %}
-  <span>Page {{ page }}</span>
-  {% if has_next %}<a href="{{ url_for('collaborations.list_collaborations', status=status, page=page+1) }}">Next →</a>{% endif %}
-</p>
+{% else %}
+<p class="muted">No collaborations found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('collaborations.list_collaborations', page=page-1, status=filters.status, campaign_id=filters.campaign_id) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('collaborations.list_collaborations', page=page+1, status=filters.status, campaign_id=filters.campaign_id) }}">Next</a>{% endif %}
+</div>
 {% endblock %}

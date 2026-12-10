@@ -1,42 +1,78 @@
 {% extends "base.html" %}
-{% block title %}Financial report{% endblock %}
+{% block title %}Campaign report{% endblock %}
+{% block main_class %}wide{% endblock %}
 {% block content %}
-<h1>Campaign financial report (Q-05){% if brand %} · {{ brand.company_name }}{% endif %}</h1>
+<h1>Campaign report{% if brand %} · {{ brand.company_name }}{% endif %}</h1>
+<p class="muted">Collaborations, committed fees, payments and engagement per campaign (FR-15, query Q-05).</p>
 {% if brands %}
 <form method="get" class="filters">
   <label>Brand
-    <select name="brand_id" onchange="this.form.submit()">
+    <select name="brand_id">
       {% for b in brands %}<option value="{{ b.brand_id }}" {% if brand and b.brand_id == brand.brand_id %}selected{% endif %}>{{ b.company_name }} ({{ b.email }})</option>{% endfor %}
     </select>
   </label>
-  <noscript><button>Show</button></noscript>
+  <button type="submit">Show</button>
 </form>
 {% endif %}
-{% if not brand %}
-  <p class="muted">No brand profile found.</p>
-{% else %}
-<table>
-  <tr><th>Campaign</th><th>Status</th><th class="num">Budget</th><th class="num">Collab.</th><th class="num">Cancelled</th>
-      <th class="num">Committed</th><th class="num">Paid</th><th class="num">Pending</th><th class="num">Outstanding</th><th class="num">Uncommitted budget</th></tr>
+{% if rows %}
+<p class="muted">{{ total_campaigns }} campaign(s)</p>
+<div class="table-scroll">
+<table class="compact">
+  <tr><th>Campaign</th><th>Status</th><th class="num">Budget</th><th class="num" title="Collaborations that are not cancelled">Collab.</th><th class="num">Cancelled</th>
+      <th class="num">Committed</th><th class="num">Paid</th><th class="num">Pending</th><th class="num">Outstanding</th>
+      <th class="num">Uncommitted budget</th><th class="num">Views</th><th class="num">Likes + comments</th>
+      <th class="num">Clicks</th><th class="num">Engagement</th><th></th></tr>
   {% for r in rows %}
-  <tr><td>{{ r.title }}</td><td>{{ r.status }}</td><td class="num">{{ "{:,.2f}".format(r.budget) }}</td>
-      <td class="num">{{ r.collaborations }}</td><td class="num">{{ r.cancelled }}</td>
-      <td class="num">{{ "{:,.2f}".format(r.committed) }}</td><td class="num">{{ "{:,.2f}".format(r.paid) }}</td>
-      <td class="num">{{ "{:,.2f}".format(r.pending) }}</td><td class="num">{{ "{:,.2f}".format(r.outstanding) }}</td>
-      <td class="num">{{ "{:,.2f}".format(r.uncommitted_budget) }}</td></tr>
-  {% else %}
-  <tr><td colspan="10" class="muted">This brand has no campaigns yet.</td></tr>
+  <tr>
+    <td class="title">{{ r.title }}</td>
+    <td><span class="badge">{{ r.status }}</span></td>
+    <td class="num">{{ r.budget }}</td>
+    <td class="num">{{ r.collaborations }}</td>
+    <td class="num">{{ r.cancelled }}</td>
+    <td class="num">{{ r.committed }}</td>
+    <td class="num">{{ r.paid }}</td>
+    <td class="num">{{ r.pending }}</td>
+    <td class="num">{{ r.outstanding }}</td>
+    <td class="num {% if r.uncommitted_budget < 0 %}bad{% endif %}">{{ r.uncommitted_budget }}</td>
+    <td class="num">{{ "{:,}".format(r.views) }}</td>
+    <td class="num">{{ "{:,}".format(r.likes + r.comments) }}</td>
+    <td class="num">{{ "{:,}".format(r.clicks) }}</td>
+    <td class="num">{{ r.engagement_rate ~ ' %' if r.engagement_rate is not none else '–' }}</td>
+    <td class="actions">{% if r.collaborations or r.cancelled %}<a href="{{ url_for('collaborations.list_collaborations', campaign_id=r.campaign_id) }}">Collaborations</a>{% endif %}</td>
+  </tr>
   {% endfor %}
-  {% if rows %}
-  <tr class="total"><td colspan="2">Total</td><td class="num">{{ "{:,.2f}".format(totals.budget) }}</td>
-      <td class="num">{{ totals.collaborations }}</td><td class="num">{{ totals.cancelled }}</td>
-      <td class="num">{{ "{:,.2f}".format(totals.committed) }}</td><td class="num">{{ "{:,.2f}".format(totals.paid) }}</td>
-      <td class="num">{{ "{:,.2f}".format(totals.pending) }}</td><td class="num">{{ "{:,.2f}".format(totals.outstanding) }}</td>
-      <td class="num">{{ "{:,.2f}".format(totals.uncommitted_budget) }}</td></tr>
-  {% endif %}
+  <tr class="total">
+    <td colspan="2">Total (all {{ total_campaigns }} campaigns)</td>
+    <td class="num">{{ totals.total_budget }}</td>
+    <td class="num">{{ totals.total_collaborations }}</td>
+    <td class="num">{{ totals.total_cancelled }}</td>
+    <td class="num">{{ totals.total_committed }}</td>
+    <td class="num">{{ totals.total_paid }}</td>
+    <td class="num">{{ totals.total_pending }}</td>
+    <td class="num">{{ totals.total_outstanding }}</td>
+    <td class="num {% if totals.total_uncommitted < 0 %}bad{% endif %}">{{ totals.total_uncommitted }}</td>
+    <td class="num">{{ "{:,}".format(totals.total_views) }}</td>
+    <td class="num">{{ "{:,}".format(totals.total_interactions) }}</td>
+    <td class="num">{{ "{:,}".format(totals.total_clicks) }}</td>
+    <td class="num">{{ total_rate ~ ' %' if total_rate is not none else '–' }}</td>
+    <td></td>
+  </tr>
 </table>
-<p class="muted">Committed = agreed fees of collaborations that are not cancelled. Paid / pending = payments with that status
-(paid also counts money already paid on a deal that was cancelled later). Outstanding = agreed fee − paid, summed over
-the collaborations that are not cancelled (what is still owed to creators). Uncommitted budget = budget − committed.</p>
+</div>
+<p class="muted">Collab. = collaborations that are not cancelled (active or completed). Committed = their agreed fees. Paid / pending = payments with that status
+(paid also counts money already paid on a collaboration that was cancelled later). Outstanding = agreed fee − paid, over
+the collaborations that are not cancelled. Uncommitted budget = budget − committed; a negative value (red) means the
+campaign is over budget. Engagement uses the latest metric snapshot of each approved deliverable;
+engagement rate = (likes + comments) / views.</p>
+{% elif brand and page > 1 %}
+<p class="muted">No campaigns on this page.</p>
+{% elif brand %}
+<p class="muted">This brand has no campaigns yet.</p>
+{% else %}
+<p class="muted">No brand profile found.</p>
 {% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('collaborations.finance_report', page=page-1, brand_id=brand.brand_id if brands and brand else None) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('collaborations.finance_report', page=page+1, brand_id=brand.brand_id if brands and brand else None) }}">Next</a>{% endif %}
+</div>
 {% endblock %}

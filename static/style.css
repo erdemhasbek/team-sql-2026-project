@@ -37,3 +37,13 @@ code { background:#f3f4f6; padding:0 .25rem; border-radius:4px; }
 .badge.completed { background:#ecfdf3; color:var(--ok); }
 .badge.cancelled, tr.cancelled td { color:var(--muted); }
 h2 + form.inline, form.inline + form.inline { margin-right:.4rem; }
+.badge.pending { background:#fff7e6; color:#92400e; }
+.badge.paid { background:#ecfdf3; color:var(--ok); }
+.badge.failed { background:#fef3f2; color:var(--bad); }
+.bad { color:var(--bad); font-weight:600; }
+.field-error { color:var(--bad); font-size:.9rem; }
+input.invalid, select.invalid, textarea.invalid { border-color:var(--bad); }
+.table-scroll { overflow-x:auto; }
+table.compact th, table.compact td { padding:.3rem .4rem; font-size:.88rem; }
+main.wide { max-width:1480px; }
+td.title { min-width:13rem; }
