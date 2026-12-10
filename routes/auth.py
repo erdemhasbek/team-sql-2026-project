@@ -1,5 +1,6 @@
-import bcrypt
 from __future__ import annotations
+import bcrypt
+
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 from psycopg.errors import UniqueViolation
 
