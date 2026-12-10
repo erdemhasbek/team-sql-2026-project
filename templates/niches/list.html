@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Niches{% endblock %}
+{% block content %}
+<h1>Content niches</h1>
+{% if rows %}
+<table>
+  <tr><th>Niche</th><th class="num">Active creators</th><th class="num">Open campaigns</th><th></th></tr>
+  {% for n in rows %}
+  <tr>
+    <td><strong>{{ n.name }}</strong></td>
+    <td class="num">{{ n.active_creators }}</td>
+    <td class="num">{{ n.open_campaigns }}</td>
+    <td class="actions">
+      {% if has_endpoint('creator_campaigns.campaign_search') %}
+        <a href="{{ url_for('creator_campaigns.campaign_search', niche_id=n.niche_id) }}">Campaigns</a>
+      {% endif %}
+      {% if has_endpoint('creator_campaigns.creator_search') %}
+        · <a href="{{ url_for('creator_campaigns.creator_search', niche_id=n.niche_id) }}">Creators</a>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No niches found.</p>
+{% endif %}
+{% endblock %}

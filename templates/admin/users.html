@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}User management{% endblock %}
+{% block content %}
+<h1>User management</h1>
+<form method="get" class="filters">
+  <label>E-mail
+    <input name="q" value="{{ q }}" placeholder="Search e-mail">
+  </label>
+  <label>Role
+    <select name="role">
+      <option value="">All roles</option>
+      <option value="admin" {% if role == "admin" %}selected{% endif %}>Admin</option>
+      <option value="brand" {% if role == "brand" %}selected{% endif %}>Brand</option>
+      <option value="creator" {% if role == "creator" %}selected{% endif %}>Creator</option>
+    </select>
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="">All statuses</option>
+      <option value="active" {% if status == "active" %}selected{% endif %}>Active</option>
+      <option value="suspended" {% if status == "suspended" %}selected{% endif %}>Suspended</option>
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+
+{% if rows %}
+<p class="muted">{{ total }} user(s)</p>
+<table>
+  <tr><th>ID</th><th>E-mail</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+  {% for u in rows %}
+  <tr class="{% if u.status == 'suspended' %}suspended{% endif %}">
+    <td>{{ u.user_id }}</td>
+    <td>{{ u.email }}</td>
+    <td><span class="badge">{{ u.role }}</span></td>
+    <td>{{ u.status }}</td>
+    <td>{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '' }}</td>
+    <td class="actions">
+      {% if u.user_id != g.user.user_id %}
+        <form method="post" action="{{ url_for('admin.toggle_user_status', user_id=u.user_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit">{{ "Suspend" if u.status == "active" else "Reactivate" }}</button>
+        </form>
+        {% if u.role != "admin" %}
+        <form method="post" action="{{ url_for('admin.delete_user', user_id=u.user_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="danger" onclick="return confirm('Delete this account? Only accounts without business records can be deleted.')">Delete</button>
+        </form>
+        {% endif %}
+      {% else %}
+        <span class="muted">Current admin</span>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No users match these filters.</p>
+{% endif %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('admin.users', page=page-1, role=role, status=status, q=q) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('admin.users', page=page+1, role=role, status=status, q=q) }}">Next</a>{% endif %}
+</div>
+{% endblock %}
