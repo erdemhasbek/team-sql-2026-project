@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<h1>My account</h1>
+<p>
+  <strong>Role:</strong> <span class="badge">{{ g.user.role }}</span>
+  <strong>Status:</strong> <span class="badge">{{ g.user.status }}</span>
+</p>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>E-mail
+    <input name="email" type="email" maxlength="255" required value="{{ email }}">
+  </label>
+  <label>Current password (only if changing password)
+    <input name="current_password" type="password">
+  </label>
+  <label>New password (leave blank to keep current)
+    <input name="new_password" type="password" minlength="8">
+  </label>
+  <button type="submit">Save changes</button>
+</form>
+{% endblock %}

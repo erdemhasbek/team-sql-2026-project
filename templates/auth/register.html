@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<h1>Register</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>E-mail
+    <input name="email" type="email" maxlength="255" required value="{{ email }}">
+  </label>
+  <label>Password (min 8 characters)
+    <input name="password" type="password" minlength="8" required>
+  </label>
+  <label>Account type
+    <select name="role" required>
+      <option value="creator" {% if role == "creator" %}selected{% endif %}>Creator</option>
+      <option value="brand" {% if role == "brand" %}selected{% endif %}>Brand</option>
+    </select>
+  </label>
+  <button type="submit">Create account</button>
+</form>
+<p class="muted">Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+{% endblock %}
