@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ brand.company_name }}{% endblock %}
+{% block content %}
+<h1>{{ brand.company_name }}</h1>
+<p><strong>Industry:</strong> {{ brand.industry }}</p>
+<p><strong>Website:</strong>
+  {% if brand.website %}
+    <a href="{{ brand.website }}" target="_blank" rel="noopener">{{ brand.website }}</a>
+  {% else %}
+    <span class="muted">Not provided</span>
+  {% endif %}
+</p>
+{% if brand.description %}<p>{{ brand.description }}</p>{% endif %}
+
+<h2>Open campaigns</h2>
+{% if open_campaigns %}
+<table>
+  <tr><th>Campaign</th><th>Niche</th><th class="num">Budget</th><th>Dates</th></tr>
+  {% for c in open_campaigns %}
+  <tr>
+    <td>{{ c.title }}</td>
+    <td>{{ c.niche }}</td>
+    <td class="num">{{ c.budget }}</td>
+    <td>{{ c.start_date }} – {{ c.end_date }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No open campaigns at the moment.</p>
+{% endif %}
+{% endblock %}

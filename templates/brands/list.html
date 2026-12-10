@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Brands{% endblock %}
+{% block content %}
+<h1>Brands</h1>
+<form method="get" class="filters">
+  <label>Industry
+    <select name="industry">
+      <option value="">All industries</option>
+      {% for ind in industries %}
+      <option value="{{ ind }}" {% if industry == ind %}selected{% endif %}>{{ ind }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+{% if rows %}
+<p class="muted">{{ total }} active brand(s)</p>
+<table>
+  <tr><th>Company</th><th>Industry</th><th>Website</th><th></th></tr>
+  {% for brand in rows %}
+  <tr>
+    <td><strong>{{ brand.company_name }}</strong>{% if brand.description %}<br><span class="muted">{{ brand.description }}</span>{% endif %}</td>
+    <td>{{ brand.industry }}</td>
+    <td>{% if brand.website %}<a href="{{ brand.website }}" target="_blank" rel="noopener">{{ brand.website }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="actions"><a href="{{ url_for('brands.public_profile', brand_id=brand.brand_id) }}">View profile</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No active brands found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('brands.list_brands', page=page-1, industry=industry) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('brands.list_brands', page=page+1, industry=industry) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Brand profile{% endblock %}
+{% block content %}
+<h1>{{ "Edit" if brand and brand.brand_id else "Create" }} brand profile</h1>
+{% if brand and brand.brand_id %}
+<p><a href="{{ url_for('brands.public_profile', brand_id=brand.brand_id) }}">View public profile</a></p>
+{% endif %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Company name
+    <input name="company_name" maxlength="150" required value="{{ brand.company_name if brand else '' }}">
+  </label>
+  <label>Industry
+    <input name="industry" maxlength="80" required value="{{ brand.industry if brand else '' }}">
+  </label>
+  <label>Website (http:// or https://)
+    <input name="website" type="url" maxlength="255" placeholder="https://example.com" value="{{ brand.website or '' if brand else '' }}">
+  </label>
+  <label>Description
+    <textarea name="description" rows="4">{{ brand.description or '' if brand else '' }}</textarea>
+  </label>
+  <button type="submit">Save profile</button>
+</form>
+{% endblock %}
