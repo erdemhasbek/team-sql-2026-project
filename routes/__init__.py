@@ -6,6 +6,9 @@
     niches.py          niche list                                             Derya Karadeniz
     admin.py           user management (FR-16), platform report Q-01          Derya Karadeniz
     collaborations.py  collaborations and payments (FR-10, FR-13), Q-05       Emir Selim İslam
+    creator_campaigns.py creator profiles, campaigns, search (FR-03–05, FR-17) Şükriye Ceren Örekli
+    deliverables.py    deliverables, revisions, metrics (FR-11, FR-12, FR-14),
+                       reports Q-06 and Q-07                                  Alperen Sağlam
 
 To add your part: create routes/<name>.py with  bp = Blueprint("<name>", __name__)  and add
 "<name>" to MODULES below. Use query_all / query_one / execute / transaction from db.py with
@@ -16,7 +19,7 @@ A module that has not been pushed yet is skipped, so the app runs with whatever 
 import importlib
 
 MODULES = ("main", "auth", "brands", "niches", "admin", "collaborations",
-           "creator_campaigns")
+           "creator_campaigns", "deliverables")
 
 
 def register_blueprints(app):

@@ -15,6 +15,9 @@
     {% if g.user and has_endpoint('collaborations.list_collaborations') %}
       <a href="{{ url_for('collaborations.list_collaborations') }}">Collaborations</a>
     {% endif %}
+    {% if g.user and has_endpoint('deliverables.list_deliverables') %}
+      <a href="{{ url_for('deliverables.list_deliverables') }}">Deliverables</a>
+    {% endif %}
     {% if g.user and g.user.role == 'creator' and has_endpoint('creator_campaigns.creator_profile') %}
       <a href="{{ url_for('creator_campaigns.creator_profile') }}">My creator profile</a>
     {% endif %}

@@ -47,3 +47,8 @@ input.invalid, select.invalid, textarea.invalid { border-color:var(--bad); }
 table.compact th, table.compact td { padding:.3rem .4rem; font-size:.88rem; }
 main.wide { max-width:1480px; }
 td.title { min-width:13rem; }
+/* deliverables (Alperen Sağlam) */
+.badge.submitted { background:#eef2ff; color:var(--accent); }
+.badge.revision_requested { background:#fff7e6; color:#92400e; }
+.badge.approved { background:#ecfdf3; color:var(--ok); }
+h3 { font-size:1rem; margin:1.2rem 0 .4rem; }

@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Deliverable {{ d.deliverable_id }}{% endblock %}
+{% block content %}
+{% set active = d.collaboration_status == 'active' %}
+<h1>{{ d.title }}</h1>
+<p><span class="badge {{ d.status }}">{{ d.status|replace('_', ' ') }}</span>
+   {% if d.overdue %}<span class="bad">overdue since {{ d.due_date }}</span>{% endif %}</p>
+<table class="kv">
+  <tr><th>Deliverable</th><td>#{{ d.deliverable_id }}</td></tr>
+  <tr><th>Campaign</th><td>{{ d.campaign }}</td></tr>
+  <tr><th>Brand</th><td>{{ d.brand }}</td></tr>
+  <tr><th>Creator</th><td>{{ d.creator }}</td></tr>
+  <tr><th>Collaboration</th><td><a href="{{ url_for('deliverables.collaboration_deliverables', collaboration_id=d.collaboration_id) }}">#{{ d.collaboration_id }}</a>
+      <span class="badge {{ d.collaboration_status }}">{{ d.collaboration_status }}</span></td></tr>
+  <tr><th>Due date</th><td>{{ d.due_date }}</td></tr>
+  <tr><th>Description</th><td>{{ d.description or '–' }}</td></tr>
+  <tr><th>Content</th><td>
+    {% if d.content_url and web_link(d.content_url) %}<a href="{{ web_link(d.content_url) }}" target="_blank" rel="noopener noreferrer nofollow">{{ d.content_url }}</a>
+    {% elif d.content_url %}{{ d.content_url }}{% else %}<span class="muted">not submitted yet</span>{% endif %}</td></tr>
+  <tr><th>Last submitted</th><td>{{ d.submitted_at.strftime('%Y-%m-%d %H:%M') if d.submitted_at else '–' }}</td></tr>
+  <tr><th>Approved</th><td>{{ d.approved_at.strftime('%Y-%m-%d %H:%M') if d.approved_at else '–' }}</td></tr>
+</table>
+
+{# ── brand: edit / delete while pending ─────────────────────────────────────────── #}
+{% if is_brand and active and d.status == 'pending' %}
+{% set f = forms.edit or {'title': d.title, 'description': d.description or '', 'due_date': d.due_date} %}
+{% set e = errors.edit or {} %}
+<h2>Edit the deliverable</h2>
+<p class="muted">Possible until the creator submits it.</p>
+<form method="post" action="{{ url_for('deliverables.edit_deliverable', deliverable_id=d.deliverable_id) }}" class="card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Title
+    <input name="title" maxlength="150" required value="{{ f.title }}" {% if e.title %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if e.title %}<span class="field-error">{{ e.title }}</span>{% endif %}
+  </label>
+  <label>Description (optional)
+    <textarea name="description" rows="3" maxlength="2000" {% if e.description %}class="invalid" aria-invalid="true"{% endif %}>{{ f.description }}</textarea>
+    {% if e.description %}<span class="field-error">{{ e.description }}</span>{% endif %}
+  </label>
+  <label>Due date
+    <input type="date" name="due_date" required value="{{ f.due_date }}" {% if e.due_date %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if e.due_date %}<span class="field-error">{{ e.due_date }}</span>{% endif %}
+  </label>
+  <button type="submit">Save changes</button>
+</form>
+<form method="post" action="{{ url_for('deliverables.delete_deliverable', deliverable_id=d.deliverable_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p><button type="submit" class="danger" onclick="return confirm('Delete this deliverable?')">Delete deliverable</button>
+     <span class="muted">Only possible before the first submission.</span></p>
+</form>
+{% endif %}
+
+{# ── brand: review a submission ─────────────────────────────────────────────────── #}
+{% if is_brand and active and d.status == 'submitted' %}
+{% set e = errors.revision or {} %}
+<h2>Review the submission</h2>
+<form method="post" action="{{ url_for('deliverables.approve_deliverable', deliverable_id=d.deliverable_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p><button type="submit">Approve</button> <span class="muted">Approval is final.</span></p>
+</form>
+<form method="post" action="{{ url_for('deliverables.request_revision', deliverable_id=d.deliverable_id) }}" class="card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Feedback for a revision
+    <textarea name="feedback" rows="3" maxlength="2000" required {% if e.feedback %}class="invalid" aria-invalid="true"{% endif %}>{{ (forms.revision or {}).feedback or '' }}</textarea>
+    {% if e.feedback %}<span class="field-error">{{ e.feedback }}</span>{% endif %}
+  </label>
+  <button type="submit" class="danger">Request revision</button>
+</form>
+{% endif %}
+
+{# ── creator: submit / resubmit ─────────────────────────────────────────────────── #}
+{% if is_creator and active and d.status in ('pending', 'revision_requested') %}
+{% set e = errors.submit or {} %}
+<h2>{{ 'Resubmit your work' if d.status == 'revision_requested' else 'Submit your work' }}</h2>
+{% if d.status == 'revision_requested' and revisions %}
+<p class="flash error"><strong>Requested change:</strong> {{ revisions[0].feedback }}</p>
+{% endif %}
+<form method="post" action="{{ url_for('deliverables.submit_deliverable', deliverable_id=d.deliverable_id) }}" class="card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Link to the published content (http:// or https://)
+    <input type="url" name="content_url" maxlength="500" required placeholder="https://"
+           value="{{ (forms.submit or {}).content_url or d.content_url or '' }}" {% if e.content_url %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if e.content_url %}<span class="field-error">{{ e.content_url }}</span>{% endif %}
+  </label>
+  <button type="submit">Submit</button>
+</form>
+{% endif %}
+
+{% if (is_brand or is_creator) and not active and d.status != 'approved' %}
+<p class="muted">The collaboration is {{ d.collaboration_status }}, so this deliverable can no longer change.</p>
+{% endif %}
+
+{# ── revision history (FR-12) ───────────────────────────────────────────────────── #}
+<h2>Revision history</h2>
+{% if revisions %}
+<table>
+  <tr><th>Round</th><th>Requested</th><th>Feedback</th></tr>
+  {% for r in revisions %}
+  <tr><td>{{ r.round }}</td><td>{{ r.requested_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ r.feedback }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No revision was requested.</p>
+{% endif %}
+
+{# ── performance metrics (FR-14) ────────────────────────────────────────────────── #}
+{% if d.status == 'approved' %}
+<h2>Performance metrics</h2>
+<p class="muted">Each snapshot holds the running totals on that day; the reports use the latest one.
+Totals cannot go down from one day to a later day.
+{% if not active %}The collaboration is {{ d.collaboration_status }}: recorded snapshots are final, newer ones can still be added.{% endif %}</p>
+{% if metrics %}
+<table>
+  <tr><th>Day</th><th class="num">Views</th><th class="num">Likes</th><th class="num">Comments</th><th class="num">Clicks</th>
+      <th class="num">Engagement</th><th>Recorded</th><th></th></tr>
+  {% for m in metrics %}
+  <tr>
+    <td>{{ m.measured_on }}</td>
+    <td class="num">{{ "{:,}".format(m.views) }}</td>
+    <td class="num">{{ "{:,}".format(m.likes) }}</td>
+    <td class="num">{{ "{:,}".format(m.comments) }}</td>
+    <td class="num">{{ "{:,}".format(m.clicks) }}</td>
+    <td class="num">{{ m.engagement_rate ~ ' %' if m.engagement_rate is not none else '–' }}</td>
+    <td>{{ m.recorded_at.strftime('%Y-%m-%d %H:%M') }}</td>
+    <td class="actions">
+      {% if is_creator and active %}
+      <a href="{{ url_for('deliverables.edit_metric', metric_id=m.performance_metric_id) }}">Edit</a>
+      <form method="post" action="{{ url_for('deliverables.delete_metric', metric_id=m.performance_metric_id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger" onclick="return confirm('Delete this snapshot?')">Delete</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No metrics entered yet.</p>
+{% endif %}
+
+{% if is_creator %}
+{% set f = forms.metric or {} %}
+{% set e = errors.metric or {} %}
+<h3>Add a snapshot</h3>
+<form method="post" action="{{ url_for('deliverables.add_metric', deliverable_id=d.deliverable_id) }}" class="card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Day (between {{ d.approved_at.date() if d.approved_at else '' }} and {{ today }})
+    <input type="date" name="measured_on" required value="{{ f.measured_on or today }}" max="{{ today }}"
+           {% if e.measured_on %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if e.measured_on %}<span class="field-error">{{ e.measured_on }}</span>{% endif %}
+  </label>
+  {% for name in ('views', 'likes', 'comments', 'clicks') %}
+  <label>{{ name|capitalize }} (total so far)
+    <input name="{{ name }}" inputmode="numeric" required value="{{ f[name] if f[name] is defined else '' }}"
+           {% if e[name] %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if e[name] %}<span class="field-error">{{ e[name] }}</span>{% endif %}
+  </label>
+  {% endfor %}
+  <button type="submit">Save snapshot</button>
+</form>
+{% endif %}
+{% endif %}
+
+<p><a href="{{ url_for('deliverables.collaboration_deliverables', collaboration_id=d.collaboration_id) }}">Back to the collaboration's deliverables</a> ·
+   <a href="{{ url_for('deliverables.list_deliverables') }}">All deliverables</a></p>
+{% endblock %}

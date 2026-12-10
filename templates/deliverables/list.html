@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Deliverables{% endblock %}
+{% block content %}
+<h1>Deliverables</h1>
+<p class="muted">
+  {% if g.user.role == 'brand' %}Deliverables of your campaigns' collaborations.
+  {% elif g.user.role == 'creator' %}The work you have to deliver, sorted by due date.
+  {% else %}All deliverables.{% endif %}
+</p>
+{% if g.user.role in ('brand', 'admin') %}
+<p>
+  {% if waiting %}<a href="{{ url_for('deliverables.list_deliverables', status='submitted') }}"><strong>{{ waiting }}</strong> submission(s) wait for your review</a> ·{% endif %}
+  <a href="{{ url_for('deliverables.overdue_report') }}">Overdue deliverables (Q-07)</a> ·
+  <a href="{{ url_for('deliverables.top_creators_report') }}">Top creators by engagement (Q-06)</a>
+</p>
+{% endif %}
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s|replace('_', ' ')|capitalize }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+{% if rows %}
+<p class="muted">{{ total }} deliverable(s)</p>
+<table>
+  <tr><th>#</th><th>Deliverable</th><th>Campaign</th><th>{{ 'Brand' if g.user.role == 'creator' else 'Creator' }}</th>
+      <th>Due</th><th>Status</th><th>Collaboration</th><th></th></tr>
+  {% for d in rows %}
+  <tr>
+    <td>{{ d.deliverable_id }}</td>
+    <td>{{ d.title }}</td>
+    <td>{{ d.campaign }}</td>
+    <td>{{ d.brand if g.user.role == 'creator' else d.creator }}</td>
+    <td class="{% if d.overdue %}bad{% endif %}">{{ d.due_date }}{% if d.overdue %} · overdue{% endif %}</td>
+    <td><span class="badge {{ d.status }}">{{ d.status|replace('_', ' ') }}</span></td>
+    <td><a href="{{ url_for('collaborations.show_collaboration', collaboration_id=d.collaboration_id) if has_endpoint('collaborations.show_collaboration') else url_for('deliverables.collaboration_deliverables', collaboration_id=d.collaboration_id) }}">#{{ d.collaboration_id }}</a>
+        <span class="muted">{{ d.collaboration_status }}</span></td>
+    <td class="actions"><a href="{{ url_for('deliverables.show_deliverable', deliverable_id=d.deliverable_id) }}">Open</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% elif page > 1 %}
+<p class="muted">No deliverables on this page.</p>
+{% else %}
+<p class="muted">No deliverables found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('deliverables.list_deliverables', page=page-1, status=status or None) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('deliverables.list_deliverables', page=page+1, status=status or None) }}">Next</a>{% endif %}
+</div>
+{% endblock %}
