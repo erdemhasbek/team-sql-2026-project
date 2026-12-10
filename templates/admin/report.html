@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Platform report{% endblock %}
+{% block content %}
+<h1>Platform report</h1>
+
+<h2>Accounts by role</h2>
+<table>
+  <tr><th>Role</th><th class="num">Total</th><th class="num">Active</th><th class="num">Suspended</th></tr>
+  {% for r in user_summary %}
+  <tr>
+    <td><span class="badge">{{ r.role }}</span></td>
+    <td class="num">{{ r.total_users }}</td>
+    <td class="num">{{ r.active_users }}</td>
+    <td class="num">{{ r.suspended_users }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+{% if campaign_summary %}
+<h2>Campaigns</h2>
+<table class="kv">
+  <tr><th>Total campaigns</th><td class="num">{{ campaign_summary.total_campaigns }}</td></tr>
+  <tr><th>Open</th><td class="num">{{ campaign_summary.open_campaigns }}</td></tr>
+  <tr><th>Closed</th><td class="num">{{ campaign_summary.closed_campaigns }}</td></tr>
+</table>
+{% endif %}
+
+<h2>Platform overview by brand industry (Q-01)</h2>
+{% if industry_rows %}
+<table>
+  <tr>
+    <th>Industry</th>
+    <th class="num">Brands</th>
+    <th class="num">Open campaigns</th>
+    <th class="num">Collaborations</th>
+    <th class="num">Committed fees</th>
+    <th class="num">Paid total</th>
+  </tr>
+  {% for row in industry_rows %}
+  <tr>
+    <td><strong>{{ row.industry }}</strong></td>
+    <td class="num">{{ row.brand_count }}</td>
+    <td class="num">{{ row.open_campaigns }}</td>
+    <td class="num">{{ row.collaborations }}</td>
+    <td class="num">{{ row.committed_fees }}</td>
+    <td class="num">{{ row.paid_total }}</td>
+  </tr>
+  {% endfor %}
+  <tr class="total">
+    <td>Total</td>
+    <td class="num">{{ totals.brand_count }}</td>
+    <td class="num">{{ totals.open_campaigns }}</td>
+    <td class="num">{{ totals.collaborations }}</td>
+    <td class="num">{{ totals.committed_fees }}</td>
+    <td class="num">{{ totals.paid_total }}</td>
+  </tr>
+</table>
+{% else %}
+<p class="muted">No brand industry data available.</p>
+{% endif %}
+{% endblock %}
