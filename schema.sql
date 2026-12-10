@@ -158,6 +158,9 @@ CREATE TABLE payments (
 
 -- Financial records: a paid payment can never be deleted, and a payment that is
 -- no longer pending (paid or failed) can never be changed.
+-- Milestone 3: the amount and the collaboration of a payment never change either (only the
+-- status / note of a pending payment). Otherwise a pending payment could be moved to another
+-- collaboration or enlarged with plain SQL, around the "paid + pending <= agreed_fee" check (NFR-08).
 CREATE FUNCTION protect_final_payments() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -168,6 +171,11 @@ BEGIN
     END IF;
     IF OLD.status <> 'pending' THEN
         RAISE EXCEPTION 'payment % is % and cannot be changed', OLD.payment_id, OLD.status;
+    END IF;
+    IF NEW.amount <> OLD.amount OR NEW.collaboration_id <> OLD.collaboration_id THEN
+        RAISE EXCEPTION
+            'payment %: amount and collaboration cannot be changed, record a new payment instead',
+            OLD.payment_id;
     END IF;
     RETURN NEW;
 END;

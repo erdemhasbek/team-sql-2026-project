@@ -1,4 +1,5 @@
 -- Constraint tests for the tables collaborations and payments (owner: Emir Selim İslam).
+-- 31 tests; tests 29-31 cover the Milestone 3 trigger rule (db/migrations/2026-12-10_payments_trigger.sql).
 -- Prerequisite: schema.sql has been run (works with or without the seed data).
 -- Run the whole file in pgAdmin (F5) or psql; the last statement shows the result table.
 --
@@ -20,7 +21,7 @@ END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION pg_temp.run_collaboration_payment_tests()
 RETURNS TABLE (nr int, operation text, expected text, actual text) AS $$
 DECLARE
-  b int; c int; c2 int; nid int; camp int; app int; app2 int; inv int; co int;
+  b int; c int; c2 int; nid int; camp int; app int; app2 int; inv int; co int; co2 int;
   p_paid int; p_fail int; cnt int;
   lbl text[] := '{}'; exps text[] := '{}'; res text[] := '{}';
   k int := 0;
@@ -145,6 +146,20 @@ BEGIN
 
     k := k + 1; lbl[k] := 'Cancelled back to active while ended_at is set'; exps[k] := 'REJECT';
     res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''active'' WHERE collaboration_id = %s', co));
+
+    -- Milestone 3: amount and collaboration of a pending payment are fixed (trigger)
+    INSERT INTO payments (collaboration_id, amount) VALUES (co, 100) RETURNING payment_id INTO p_fail;
+    k := k + 1; lbl[k] := 'Change the amount of a pending payment (trigger)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('UPDATE payments SET amount = 5000 WHERE payment_id = %s', p_fail));
+
+    UPDATE applications SET status = 'accepted', resolved_at = now() WHERE application_id = app2;
+    INSERT INTO collaborations (campaign_id, creator_id, application_id, agreed_fee)
+      VALUES (camp, c2, app2, 800) RETURNING collaboration_id INTO co2;
+    k := k + 1; lbl[k] := 'Move a pending payment to another collaboration (trigger)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('UPDATE payments SET collaboration_id = %s WHERE payment_id = %s', co2, p_fail));
+
+    k := k + 1; lbl[k] := 'Change only the note of a pending payment'; exps[k] := 'ACCEPT';
+    res[k] := pg_temp.try(format('UPDATE payments SET note = ''corrected note'' WHERE payment_id = %s', p_fail));
 
     RAISE EXCEPTION 'rollback the test data';
   EXCEPTION WHEN raise_exception THEN
