@@ -20,20 +20,27 @@ from flask import current_app, g, request
 from psycopg.rows import dict_row
 
 PAGE_SIZE = 20                                     # NFR-06: lists show 20 rows per page
+MAX_PAGE = 100_000                                 # keeps OFFSET far inside PostgreSQL's BIGINT range
 
 
 def page_number() -> int:
-    """The ?page= number of the current request (1 if missing or invalid)."""
+    """The ?page= number of the current request (1 if missing or invalid, at most MAX_PAGE)."""
     try:
-        return max(1, int(request.args.get("page", 1)))
-    except ValueError:
+        return min(MAX_PAGE, max(1, int(request.args.get("page", 1))))
+    except (TypeError, ValueError):
         return 1
 
 
 def get_db() -> psycopg.Connection:
-    """Return this request's connection, opening it on first use."""
+    """Return this request's connection, opening it on first use.
+
+    The session time zone is set when the connection opens (APP_TIMEZONE, default Europe/Istanbul),
+    so CURRENT_DATE, now()::date and TIMESTAMPTZ values shown to users follow Turkish time
+    even when the database server runs in UTC.
+    """
     if "db" not in g:
-        g.db = psycopg.connect(current_app.config["DATABASE_URL"], autocommit=True, row_factory=dict_row)
+        g.db = psycopg.connect(current_app.config["DATABASE_URL"], autocommit=True, row_factory=dict_row,
+                               options=f"-c TimeZone={current_app.config['APP_TIMEZONE']}")
     return g.db
 
 
