@@ -141,6 +141,20 @@ LEFT JOIN payments p ON p.collaboration_id = co.collaboration_id
 WHERE co.collaboration_id = (SELECT collaboration_id FROM demo)
 GROUP BY co.collaboration_id;
 
+-- 9b. READ · the creator's own payment history over all its collaborations (FR-13) · GET /payments
+--     Window functions give the totals over all rows while LIMIT returns one page of 20.
+SELECT p.payment_id, ca.title AS campaign, b.company_name AS brand, p.amount, p.status,
+       p.recorded_at::date AS recorded, p.paid_at::date AS paid,
+       SUM(p.amount) FILTER (WHERE p.status = 'paid')    OVER () AS total_paid,
+       SUM(p.amount) FILTER (WHERE p.status = 'pending') OVER () AS total_pending
+FROM payments p
+JOIN collaborations co ON co.collaboration_id = p.collaboration_id
+JOIN campaigns ca      ON ca.campaign_id = co.campaign_id
+JOIN brands b          ON b.brand_id = ca.brand_id
+WHERE co.creator_id = (SELECT creator_id FROM demo)
+ORDER BY p.recorded_at DESC, p.payment_id DESC
+LIMIT 20;
+
 -- ═══════════════════ UPDATE collaborations (FR-10) ═══════════════════
 -- 10. UPDATE (refused) · complete: only if there is at least one deliverable and all are approved.
 --     This collaboration has no deliverables yet -> 0 rows, "UPDATE 0".
