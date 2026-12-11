@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit invitation' if mode == 'edit' else 'Invite' }} · {{ creator.display_name }}{% endblock %}
+{% block content %}
+<h1>{% if mode == 'edit' %}Edit invitation #{{ invitation.invitation_id }}{% else %}Invite {{ creator.display_name }}{% endif %}</h1>
+
+<table class="kv">
+  <tr><th>Campaign</th><td>{{ campaign.title }} <span class="badge {{ campaign.status }}">{{ campaign.status }}</span></td></tr>
+  <tr><th>Creator</th><td>{% if has_endpoint('creator_campaigns.public_creator_profile') %}<a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id) }}">{{ creator.display_name }}</a>{% else %}{{ creator.display_name }}{% endif %}
+    {% if creator.main_platform %}· {{ creator.main_platform }} · {{ creator.follower_count }} followers{% endif %}</td></tr>
+  <tr><th>Budget</th><td>{{ campaign.budget }} (committed {{ campaign.committed }})</td></tr>
+  <tr><th>Dates</th><td>{{ campaign.start_date }} – {{ campaign.end_date }}</td></tr>
+</table>
+
+{% if mode == 'invite' %}
+  {% if pair.has_collaboration %}
+    <p class="bad">This creator already has a collaboration in this campaign.</p>
+  {% elif pair.invitation_status == 'pending' %}
+    <p>This creator is already invited. <a href="{{ url_for('matching.brand_invitations', campaign_id=campaign.campaign_id, status='pending') }}">See pending invitations</a> to edit or delete it.</p>
+  {% elif pair.invitation_status %}
+    <p class="bad">You cannot invite this creator again: the invitation was {{ pair.invitation_status }}.</p>
+  {% elif blocked %}
+    <p class="bad">{{ blocked }}</p>
+  {% else %}
+    {% if pair.application_status == 'pending' %}
+    <p class="muted">This creator has already applied with a fee of {{ pair.proposed_fee }}. You can
+      <a href="{{ url_for('matching.campaign_applications', campaign_id=campaign.campaign_id, status='pending') }}">accept the application</a> instead.</p>
+    {% endif %}
+    {% set show_form = true %}
+  {% endif %}
+{% endif %}
+
+{% if mode == 'edit' or show_form %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Offered fee (at most {{ campaign.budget }})
+    <input name="fee" inputmode="decimal" required value="{{ form.fee }}" placeholder="e.g. 1500.00"
+           {% if form_errors.fee %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if form_errors.fee %}<span class="field-error">{{ form_errors.fee }}</span>{% endif %}
+  </label>
+  <label>Message (optional)
+    <textarea name="message" rows="4" maxlength="1000"
+              {% if form_errors.text %}class="invalid" aria-invalid="true"{% endif %}>{{ form.text }}</textarea>
+    {% if form_errors.text %}<span class="field-error">{{ form_errors.text }}</span>{% endif %}
+  </label>
+  <button type="submit">{{ 'Save changes' if mode == 'edit' else 'Send invitation' }}</button>
+</form>
+{% endif %}
+
+<p><a href="{{ url_for('matching.brand_invitations', campaign_id=campaign.campaign_id) }}">Invitations of this campaign</a></p>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Recruitment funnel{% endblock %}
+{% block content %}
+<h1>Recruitment funnel</h1>
+<p class="muted">Q-04 · Applications and invitations of your campaigns. Acceptance rate = accepted ÷ (accepted +
+rejected + declined); withdrawn and cancelled requests were never decided, so they are not counted in the rate.</p>
+{% if rows %}
+<div class="table-scroll">
+<table class="compact">
+  <tr><th>Campaign</th><th>Status</th><th class="num">Budget</th><th class="num">Applications</th><th class="num">Invitations</th>
+      <th class="num">Pending</th><th class="num">Accepted</th><th class="num">Rejected</th><th class="num">Declined</th>
+      <th class="num">Withdrawn / cancelled</th><th class="num">Acceptance %</th><th class="num">Avg proposed fee</th><th class="num">Avg offered fee</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="title"><a href="{{ url_for('matching.campaign_applications', campaign_id=r.campaign_id) }}">{{ r.title }}</a></td>
+    <td><span class="badge {{ r.campaign_status }}">{{ r.campaign_status }}</span></td>
+    <td class="num">{{ r.budget }}</td>
+    <td class="num">{{ r.applications }}</td>
+    <td class="num">{{ r.invitations }}</td>
+    <td class="num">{{ r.pending }}</td>
+    <td class="num">{{ r.accepted }}</td>
+    <td class="num">{{ r.rejected }}</td>
+    <td class="num">{{ r.declined }}</td>
+    <td class="num">{{ r.withdrawn_or_cancelled }}</td>
+    <td class="num">{{ r.acceptance_rate_pct if r.acceptance_rate_pct is not none else '–' }}</td>
+    <td class="num">{{ r.avg_proposed_fee if r.avg_proposed_fee is not none else '–' }}</td>
+    <td class="num">{{ r.avg_offered_fee if r.avg_offered_fee is not none else '–' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% else %}
+<p class="muted">You have no campaigns yet.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('matching.funnel', page=page-1) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('matching.funnel', page=page+1) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Invitations{% endblock %}
+{% block content %}
+<h1>Sent invitations</h1>
+<p class="muted">A pending invitation can be edited or deleted. Declined and cancelled invitations stay as history;
+the same creator cannot be invited to that campaign again.</p>
+
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if campaign_id %}
+  <input type="hidden" name="campaign_id" value="{{ campaign_id }}">
+  <span class="muted">Campaign #{{ campaign_id }} · <a href="{{ url_for('matching.brand_invitations', status=status) }}">all campaigns</a></span>
+  {% endif %}
+  <button type="submit">Filter</button>
+</form>
+
+{% if rows %}
+<table>
+  <tr><th>#</th><th>Campaign</th><th>Creator</th><th class="num">Offered fee</th><th>Message</th><th>Status</th><th>Sent</th><th>Answered</th><th></th></tr>
+  {% for i in rows %}
+  <tr class="{{ i.status }}">
+    <td>{{ i.invitation_id }}</td>
+    <td><a href="{{ url_for('matching.campaign_applications', campaign_id=i.campaign_id) }}">{{ i.campaign }}</a></td>
+    <td>{{ i.creator }}</td>
+    <td class="num">{{ i.offered_fee }}</td>
+    <td>{{ i.message or '' }}</td>
+    <td><span class="badge {{ i.status }}">{{ i.status }}</span></td>
+    <td>{{ i.created_at.strftime('%Y-%m-%d') }}</td>
+    <td>{{ i.resolved_at.strftime('%Y-%m-%d') if i.resolved_at else '' }}</td>
+    <td class="actions">
+      {% if i.status == 'pending' %}
+        <a href="{{ url_for('matching.edit_invitation', invitation_id=i.invitation_id) }}">Edit</a>
+        <form method="post" action="{{ url_for('matching.delete_invitation', invitation_id=i.invitation_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="danger" onclick="return confirm('Delete this invitation?')">Delete</button>
+        </form>
+      {% elif i.collaboration_id %}
+        <a href="{{ url_for('collaborations.show_collaboration', collaboration_id=i.collaboration_id) }}">Collaboration</a>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No invitations found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('matching.brand_invitations', page=page-1, status=status, campaign_id=campaign_id) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('matching.brand_invitations', page=page+1, status=status, campaign_id=campaign_id) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

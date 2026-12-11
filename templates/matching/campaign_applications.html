@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Applications · {{ campaign.title }}{% endblock %}
+{% block content %}
+<h1>Applications to “{{ campaign.title }}”</h1>
+<table class="kv">
+  <tr><th>Status</th><td><span class="badge {{ campaign.status }}">{{ campaign.status }}</span>{% if campaign.ended %} <span class="muted">(end date passed)</span>{% endif %}</td></tr>
+  <tr><th>Budget</th><td>{{ campaign.budget }}</td></tr>
+  <tr><th>Committed</th><td>{{ campaign.committed }} <span class="muted">(agreed fees of collaborations that are not cancelled)</span></td></tr>
+  <tr><th>Still available</th><td>{{ campaign.budget - campaign.committed }}</td></tr>
+</table>
+{% if blocked %}<p class="bad">{{ blocked }} Pending applications cannot be accepted now.</p>{% endif %}
+<p>
+  {% if has_endpoint('creator_campaigns.brand_campaign_detail') %}<a href="{{ url_for('creator_campaigns.brand_campaign_detail', campaign_id=campaign.campaign_id) }}">Campaign details</a> ·{% endif %}
+  {% if has_endpoint('creator_campaigns.invitable_creators') %}<a href="{{ url_for('creator_campaigns.invitable_creators', campaign_id=campaign.campaign_id) }}">Invite creators</a> ·{% endif %}
+  <a href="{{ url_for('matching.brand_invitations', campaign_id=campaign.campaign_id) }}">Invitations of this campaign</a>
+</p>
+
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+
+{% if rows %}
+<table>
+  <tr><th>#</th><th>Creator</th><th>Platform</th><th class="num">Followers</th><th class="num">Proposed fee</th>
+      <th>Cover note</th><th>Status</th><th>Sent</th><th></th></tr>
+  {% for a in rows %}
+  <tr class="{{ a.status }}">
+    <td>{{ a.application_id }}</td>
+    <td>{% if has_endpoint('creator_campaigns.public_creator_profile') and a.creator_status == 'active' %}<a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=a.creator_id) }}">{{ a.creator }}</a>{% else %}{{ a.creator }}{% endif %}
+        {% if a.creator_status != 'active' %}<span class="muted">(suspended)</span>{% endif %}
+        {% if a.invitation_status == 'pending' %}<br><span class="muted">also invited (pending)</span>{% endif %}</td>
+    <td>{{ a.main_platform }}</td>
+    <td class="num">{{ a.follower_count }}</td>
+    <td class="num">{{ a.proposed_fee }}</td>
+    <td>{{ a.cover_note or '' }}</td>
+    <td><span class="badge {{ a.status }}">{{ a.status }}</span></td>
+    <td>{{ a.created_at.strftime('%Y-%m-%d') }}</td>
+    <td class="actions">
+      {% if a.status == 'pending' %}
+        {% if not blocked and a.creator_status == 'active' %}
+        <form method="post" action="{{ url_for('matching.accept_application', application_id=a.application_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="seen_fee" value="{{ a.proposed_fee }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" onclick="return confirm('Accept for {{ a.proposed_fee }}? A collaboration is created.')">Accept</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('matching.reject_application', application_id=a.application_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="danger">Reject</button>
+        </form>
+      {% elif a.collaboration_id %}
+        <a href="{{ url_for('collaborations.show_collaboration', collaboration_id=a.collaboration_id) }}">Collaboration</a>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No applications found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('matching.campaign_applications', campaign_id=campaign.campaign_id, page=page-1, status=status) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('matching.campaign_applications', campaign_id=campaign.campaign_id, page=page+1, status=status) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

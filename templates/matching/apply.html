@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit application' if mode == 'edit' else 'Apply' }} · {{ campaign.title }}{% endblock %}
+{% block content %}
+<h1>{% if mode == 'edit' %}Edit application #{{ application.application_id }}{% else %}Apply to a campaign{% endif %}</h1>
+
+<table class="kv">
+  <tr><th>Campaign</th><td>{{ campaign.title }} <span class="badge {{ campaign.status }}">{{ campaign.status }}</span></td></tr>
+  <tr><th>Brand</th><td>{% if has_endpoint('brands.public_profile') %}<a href="{{ url_for('brands.public_profile', brand_id=campaign.brand_id) }}">{{ campaign.brand }}</a>{% else %}{{ campaign.brand }}{% endif %}</td></tr>
+  <tr><th>Niche</th><td>{{ campaign.niche }}</td></tr>
+  <tr><th>Budget</th><td>{{ campaign.budget }}</td></tr>
+  <tr><th>Dates</th><td>{{ campaign.start_date }} – {{ campaign.end_date }}</td></tr>
+  <tr><th>Requirements</th><td>{{ campaign.requirements }}</td></tr>
+</table>
+
+{% if mode == 'apply' %}
+  {% if pair and pair.has_collaboration %}
+    <p class="bad">You already have a collaboration in this campaign.</p>
+  {% elif pair and pair.application_status == 'pending' %}
+    <p>You have already applied to this campaign (fee {{ pair.proposed_fee }}).
+       <a href="{{ url_for('matching.my_applications', status='pending') }}">See your pending applications</a> to edit, withdraw or delete it.</p>
+  {% elif pair and pair.application_status %}
+    <p class="bad">You cannot apply again: your application to this campaign was {{ pair.application_status }}.</p>
+  {% elif blocked %}
+    <p class="bad">{{ blocked }}</p>
+  {% elif not has_profile %}
+    <p class="bad">Create your creator profile first, then apply.
+      {% if has_endpoint('creator_campaigns.creator_profile') %}<a href="{{ url_for('creator_campaigns.creator_profile') }}">Create my profile</a>{% endif %}</p>
+  {% else %}
+    {% if pair and pair.invitation_status == 'pending' %}
+    <p class="muted">This brand has also invited you to this campaign. You can
+       <a href="{{ url_for('matching.my_invitations', status='pending') }}">answer the invitation</a> instead.</p>
+    {% endif %}
+    {% set show_form = true %}
+  {% endif %}
+{% endif %}
+
+{% if mode == 'edit' or show_form %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Proposed fee (at most {{ campaign.budget }})
+    <input name="fee" inputmode="decimal" required value="{{ form.fee }}" placeholder="e.g. 1500.00"
+           {% if form_errors.fee %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if form_errors.fee %}<span class="field-error">{{ form_errors.fee }}</span>{% endif %}
+  </label>
+  <label>Cover note (optional)
+    <textarea name="cover_note" rows="4" maxlength="1000"
+              {% if form_errors.text %}class="invalid" aria-invalid="true"{% endif %}>{{ form.text }}</textarea>
+    {% if form_errors.text %}<span class="field-error">{{ form_errors.text }}</span>{% endif %}
+  </label>
+  <button type="submit">{{ 'Save changes' if mode == 'edit' else 'Send application' }}</button>
+</form>
+{% endif %}
+
+<p><a href="{{ url_for('matching.my_applications') }}">My applications</a></p>
+{% endblock %}

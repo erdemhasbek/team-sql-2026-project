@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}My invitations{% endblock %}
+{% block content %}
+<h1>My invitations</h1>
+<p class="muted">Accepting an invitation creates a collaboration with the offered fee. If you also applied to the
+same campaign, that pending application is cancelled.</p>
+
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+
+{% if rows %}
+<table>
+  <tr><th>#</th><th>Campaign</th><th>Brand</th><th class="num">Offered fee</th><th>Message</th><th>Status</th><th>Received</th><th></th></tr>
+  {% for i in rows %}
+  <tr class="{{ i.status }}">
+    <td>{{ i.invitation_id }}</td>
+    <td>{{ i.campaign }} <span class="muted">(ends {{ i.end_date }})</span></td>
+    <td>{% if has_endpoint('brands.public_profile') %}<a href="{{ url_for('brands.public_profile', brand_id=i.brand_id) }}">{{ i.brand }}</a>{% else %}{{ i.brand }}{% endif %}</td>
+    <td class="num">{{ i.offered_fee }}</td>
+    <td>{{ i.message or '' }}</td>
+    <td><span class="badge {{ i.status }}">{{ i.status }}</span></td>
+    <td>{{ i.created_at.strftime('%Y-%m-%d') }}</td>
+    <td class="actions">
+      {% if i.status == 'pending' %}
+        <form method="post" action="{{ url_for('matching.accept_invitation', invitation_id=i.invitation_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="seen_fee" value="{{ i.offered_fee }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" onclick="return confirm('Accept for {{ i.offered_fee }}? A collaboration is created.')">Accept</button>
+        </form>
+        <form method="post" action="{{ url_for('matching.decline_invitation', invitation_id=i.invitation_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="danger">Decline</button>
+        </form>
+      {% elif i.collaboration_id %}
+        <a href="{{ url_for('collaborations.show_collaboration', collaboration_id=i.collaboration_id) }}">Collaboration</a>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No invitations found.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('matching.my_invitations', page=page-1, status=status) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('matching.my_invitations', page=page+1, status=status) }}">Next</a>{% endif %}
+</div>
+{% endblock %}

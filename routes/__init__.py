@@ -9,6 +9,8 @@
     creator_campaigns.py creator profiles, campaigns, search (FR-03–05, FR-17) Şükriye Ceren Örekli
     deliverables.py    deliverables, revisions, metrics (FR-11, FR-12, FR-14),
                        reports Q-06 and Q-07                                  Alperen Sağlam
+    matching.py        applications and invitations (FR-06–FR-09, NFR-05),
+                       recruitment funnel Q-04                                Erdem Hasbek
 
 To add your part: create routes/<name>.py with  bp = Blueprint("<name>", __name__)  and add
 "<name>" to MODULES below. Use query_all / query_one / execute / transaction from db.py with
@@ -19,7 +21,7 @@ A module that has not been pushed yet is skipped, so the app runs with whatever 
 import importlib
 
 MODULES = ("main", "auth", "brands", "niches", "admin", "collaborations",
-           "creator_campaigns", "deliverables")
+           "creator_campaigns", "deliverables", "matching")
 
 
 def register_blueprints(app):

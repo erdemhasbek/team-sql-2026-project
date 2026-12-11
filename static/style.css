@@ -52,3 +52,7 @@ td.title { min-width:13rem; }
 .badge.revision_requested { background:#fff7e6; color:#92400e; }
 .badge.approved { background:#ecfdf3; color:var(--ok); }
 h3 { font-size:1rem; margin:1.2rem 0 .4rem; }
+/* applications and invitations (Erdem Hasbek) */
+.badge.accepted { background:#ecfdf3; color:var(--ok); }
+.badge.rejected, .badge.declined { background:#fef3f2; color:var(--bad); }
+.badge.withdrawn, .badge.closed { background:#f3f4f6; color:var(--muted); }
