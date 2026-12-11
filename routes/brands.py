@@ -7,6 +7,10 @@ from security import role_required
 
 bp = Blueprint("brands", __name__)
 
+# Fixed industry list (same values as INDUSTRIES in seed.py), so Q-01 groups consistent names.
+INDUSTRIES = ["Sports", "Food & Beverage", "Beauty", "Technology", "Fashion", "Travel",
+              "Gaming", "Education", "Finance", "Automotive"]
+
 
 def _validate_website(raw: str) -> tuple[str | None, str | None]:
     url = (raw or "").strip()
@@ -105,21 +109,39 @@ def public_profile(brand_id: int):
     if brand is None:
         abort(404)
 
+    page = min(page_number(), 10_000)
+    offset = (page - 1) * PAGE_SIZE
+
+    total_row = query_one(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM campaigns c
+        WHERE c.brand_id = %(brand_id)s AND c.status = 'open'
+        """,
+        {"brand_id": brand_id},
+    )
+
     open_campaigns = query_all(
         """
         SELECT c.campaign_id, c.title, n.name AS niche, c.budget, c.start_date, c.end_date
         FROM campaigns c
         JOIN niches n ON n.niche_id = c.niche_id
         WHERE c.brand_id = %(brand_id)s AND c.status = 'open'
-        ORDER BY c.created_at DESC
+        ORDER BY c.created_at DESC, c.campaign_id DESC
+        LIMIT %(limit)s OFFSET %(offset)s
         """,
-        {"brand_id": brand_id},
+        {"brand_id": brand_id, "limit": PAGE_SIZE, "offset": offset},
     )
+
+    total = total_row["cnt"] if total_row else 0
+    has_next = offset + len(open_campaigns) < total
 
     return render_template(
         "brands/detail.html",
         brand=brand,
         open_campaigns=open_campaigns,
+        page=page,
+        has_next=has_next,
     )
 
 
@@ -151,16 +173,16 @@ def edit_profile():
 
         if not company_name or len(company_name) > 150:
             flash("Company name is required (max 150 characters).", "error")
-            return render_template("brands/edit.html", brand=form_data)
+            return render_template("brands/edit.html", brand=form_data, industries=INDUSTRIES)
 
-        if not industry or len(industry) > 80:
-            flash("Industry is required (max 80 characters).", "error")
-            return render_template("brands/edit.html", brand=form_data)
+        if industry not in INDUSTRIES:
+            flash("Please select an industry from the list.", "error")
+            return render_template("brands/edit.html", brand=form_data, industries=INDUSTRIES)
 
         website, web_err = _validate_website(raw_website)
         if web_err:
             flash(web_err, "error")
-            return render_template("brands/edit.html", brand=form_data)
+            return render_template("brands/edit.html", brand=form_data, industries=INDUSTRIES)
 
         if existing is None:
             execute(
@@ -199,4 +221,4 @@ def edit_profile():
 
         return redirect(url_for("brands.edit_profile"))
 
-    return render_template("brands/edit.html", brand=existing)
+    return render_template("brands/edit.html", brand=existing, industries=INDUSTRIES)

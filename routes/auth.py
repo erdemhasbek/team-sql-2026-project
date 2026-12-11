@@ -12,7 +12,7 @@ bp = Blueprint("auth", __name__)
 
 def _normalize_email(raw: str) -> str | None:
     email = (raw or "").strip()
-    if not email or "@" not in email or not email.isascii():
+    if not email or len(email) > 255 or "@" not in email or not email.isascii():
         return None
     return email.lower()
 
@@ -155,10 +155,12 @@ def account():
             {"id": g.user["user_id"]},
         )
 
-        if new_password:
+        if new_password or new_email != g.user["email"]:
             if not _check_password(current_password, current_row["password_hash"]):
                 flash("Current password is incorrect.", "error")
                 return render_template("auth/account.html", email=new_email)
+
+        if new_password:
             pw_err = _validate_password(new_password)
             if pw_err:
                 flash(pw_err, "error")

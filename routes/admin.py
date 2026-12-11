@@ -200,7 +200,7 @@ def report():
             GROUP BY collaboration_id
         ) p ON p.collaboration_id = co.collaboration_id
         GROUP BY b.industry
-        HAVING COUNT(DISTINCT b.brand_id) > 0
+        HAVING COUNT(DISTINCT c.campaign_id) > 0
         ORDER BY committed_fees DESC, brand_count DESC, b.industry ASC
         """
     )

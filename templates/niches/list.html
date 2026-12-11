@@ -14,7 +14,7 @@
       {% if has_endpoint('creator_campaigns.campaign_search') %}
         <a href="{{ url_for('creator_campaigns.campaign_search', niche_id=n.niche_id) }}">Campaigns</a>
       {% endif %}
-      {% if has_endpoint('creator_campaigns.creator_search') %}
+      {% if has_endpoint('creator_campaigns.creator_search') and g.user and g.user.role == 'brand' %}
         · <a href="{{ url_for('creator_campaigns.creator_search', niche_id=n.niche_id) }}">Creators</a>
       {% endif %}
     </td>

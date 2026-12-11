@@ -11,7 +11,12 @@
     <input name="company_name" maxlength="150" required value="{{ brand.company_name if brand else '' }}">
   </label>
   <label>Industry
-    <input name="industry" maxlength="80" required value="{{ brand.industry if brand else '' }}">
+    <select name="industry" required>
+      <option value="">Select an industry</option>
+      {% for ind in industries %}
+      <option value="{{ ind }}" {% if brand and brand.industry == ind %}selected{% endif %}>{{ ind }}</option>
+      {% endfor %}
+    </select>
   </label>
   <label>Website (http:// or https://)
     <input name="website" type="url" maxlength="255" placeholder="https://example.com" value="{{ brand.website or '' if brand else '' }}">
