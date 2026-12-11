@@ -269,12 +269,16 @@ INSERT_REVISION_SQL = """
     VALUES (%(deliverable_id)s, %(feedback)s)
     RETURNING revision_request_id"""
 
+# Newest first, 20 per page (NFR-06). round is numbered over ALL rounds (1 = the first request) and
+# total_rows counts all of them: both window functions run before LIMIT / OFFSET.
 REVISIONS_SQL = """
     SELECT r.revision_request_id, r.feedback, r.requested_at,
-           ROW_NUMBER() OVER (ORDER BY r.requested_at, r.revision_request_id) AS round
+           ROW_NUMBER() OVER (ORDER BY r.requested_at, r.revision_request_id) AS round,
+           COUNT(*) OVER () AS total_rows
     FROM revision_requests r
     WHERE r.deliverable_id = %(deliverable_id)s
-    ORDER BY r.requested_at DESC, r.revision_request_id DESC"""
+    ORDER BY r.requested_at DESC, r.revision_request_id DESC
+    LIMIT %(limit)s OFFSET %(offset)s"""
 
 
 def approve_deliverable(conn, brand_id, deliverable_id):
@@ -297,9 +301,11 @@ def request_revision(conn, brand_id, deliverable_id, feedback):
             "deliverable_id": deliverable_id, "feedback": feedback}).fetchone()
 
 
-def list_revisions(conn, deliverable_id):
-    """R: revision history of one deliverable, newest first (round 1 = the first request)."""
-    return conn.execute(REVISIONS_SQL, {"deliverable_id": deliverable_id}).fetchall()
+def list_revisions(conn, deliverable_id, page=1):
+    """R: one page of the revision history of one deliverable, newest first (round 1 = the first
+    request). Page 1 starts with the latest request, the one the creator has to work on."""
+    return conn.execute(REVISIONS_SQL, {"deliverable_id": deliverable_id, "limit": PAGE_SIZE,
+                                        "offset": (page - 1) * PAGE_SIZE}).fetchall()
 
 
 # ── performance_metrics (FR-14) ─────────────────────────────────────────────────────────────────
@@ -372,12 +378,15 @@ DELETE_METRIC_SQL = """
       AND co.status = 'active'
     RETURNING pm.performance_metric_id, pm.deliverable_id"""
 
+# Newest snapshot first (the one the reports use), 20 per page (NFR-06).
 METRICS_SQL = """
     SELECT performance_metric_id, measured_on, views, likes, comments, clicks, recorded_at,
-           ROUND(100.0 * (likes + comments) / NULLIF(views, 0), 2) AS engagement_rate
+           ROUND(100.0 * (likes::bigint + comments) / NULLIF(views, 0), 2) AS engagement_rate,
+           COUNT(*) OVER () AS total_rows
     FROM performance_metrics
     WHERE deliverable_id = %(deliverable_id)s
-    ORDER BY measured_on"""
+    ORDER BY measured_on DESC
+    LIMIT %(limit)s OFFSET %(offset)s"""
 
 
 def _check_running_totals(conn, deliverable_id, measured_on, values):
@@ -438,9 +447,10 @@ def delete_metric(conn, creator_id, metric_id):
     return conn.execute(DELETE_METRIC_SQL, {"creator_id": creator_id, "metric_id": metric_id}).fetchone()
 
 
-def list_metrics(conn, deliverable_id):
-    """R: all snapshots of one deliverable, oldest first."""
-    return conn.execute(METRICS_SQL, {"deliverable_id": deliverable_id}).fetchall()
+def list_metrics(conn, deliverable_id, page=1):
+    """R: one page of the snapshots of one deliverable, newest first."""
+    return conn.execute(METRICS_SQL, {"deliverable_id": deliverable_id, "limit": PAGE_SIZE,
+                                      "offset": (page - 1) * PAGE_SIZE}).fetchall()
 
 
 # ── complex queries Q-06, Q-07 and the data their pages need ────────────────────────────────────
