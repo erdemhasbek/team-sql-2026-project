@@ -89,5 +89,17 @@ Cancel: either party, while no deliverable is approved; pending payments become 
   </form>
 </p>
 {% endif %}
+{% if g.user.role == 'admin' %}
+<h2>Administration</h2>
+{% if deliverables.total == 0 and not payments %}
+<p class="muted">This collaboration has no deliverables and no payments, so it can be deleted. Its source request is kept.</p>
+<form method="post" action="{{ url_for('collaborations.delete_collaboration', collaboration_id=co.collaboration_id) }}" class="inline">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="danger" onclick="return confirm('Delete this collaboration?')">Delete collaboration</button>
+</form>
+{% else %}
+<p class="muted">Only a collaboration without deliverables and payments can be deleted.</p>
+{% endif %}
+{% endif %}
 <p><a href="{{ url_for('collaborations.list_collaborations') }}">Back to collaborations</a></p>
 {% endblock %}

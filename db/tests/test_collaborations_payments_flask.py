@@ -274,6 +274,34 @@ class CollaborationsPaymentsFlaskTests(unittest.TestCase):
         self.post_as(self.brand_id, f"/collaborations/{self.collaboration_id}/cancel")
         self.assertEqual(self.collaboration_status(), "active")
 
+    # ── Admin: delete an unused collaboration (Milestone 2 delete rule) ────────────────────
+    def test_admin_deletes_only_an_unused_collaboration(self):
+        path = f"/collaborations/{self.collaboration_id}/delete"
+        detail = f"/collaborations/{self.collaboration_id}"
+        self.assertIn("Delete collaboration", self.get_as(self.admin_id, detail).get_data(as_text=True))
+        self.assertNotIn("Delete collaboration", self.get_as(self.brand_id, detail).get_data(as_text=True))
+        self.assertEqual(self.post_as(self.brand_id, path).status_code, 403)
+        self.assertEqual(self.post_as(self.creator_id, path).status_code, 403)
+        payment = self.add_payment(100, "failed")                        # a payment blocks the deletion
+        self.assertEqual(self.post_as(self.admin_id, path).status_code, 302)
+        html = self.client.get(detail).get_data(as_text=True)
+        self.assertIn("Not deleted: only a collaboration without deliverables and payments can be deleted.", html)
+        self.assertEqual(self.collaboration_status(), "active")
+        sql("DELETE FROM payments WHERE payment_id = %s", (payment,))
+        deliverable = self.add_deliverable("pending")                    # so does a deliverable
+        self.post_as(self.admin_id, path)
+        self.assertEqual(self.collaboration_status(), "active")
+        sql("DELETE FROM deliverables WHERE deliverable_id = %s", (deliverable,))
+        source = sql("SELECT application_id FROM collaborations WHERE collaboration_id = %s",
+                     (self.collaboration_id,))["application_id"]
+        response = self.post_as(self.admin_id, path)                     # unused: deleted
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith("/collaborations"))
+        self.assertIsNone(sql("SELECT 1 AS x FROM collaborations WHERE collaboration_id = %s", (self.collaboration_id,)))
+        self.assertEqual(sql("SELECT status FROM applications WHERE application_id = %s", (source,))["status"],
+                         "accepted")                                     # the source request is kept
+        self.assertEqual(self.post_as(self.admin_id, path).status_code, 404)
+
     # ── FR-13: payment history ────────────────────────────────────────────────────────────
     def test_creator_sees_only_own_payment_history_with_totals(self):
         self.add_payment(300, "paid")

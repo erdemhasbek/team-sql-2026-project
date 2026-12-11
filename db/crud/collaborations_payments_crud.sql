@@ -195,5 +195,39 @@ FROM collaborations co
 LEFT JOIN payments p ON p.collaboration_id = co.collaboration_id
 WHERE co.collaboration_id = (SELECT collaboration_id FROM demo);
 
+-- ═══════════════════ DELETE a collaboration (admin) ═══════════════════
+-- 14. DELETE · POST /collaborations/<id>/delete · only a collaboration without deliverables and
+--     payments (Milestone 2 delete rule); its source request is kept.
+--     The demo collaboration has payments, so the guarded DELETE removes nothing ("DELETE 0"):
+DELETE FROM collaborations co
+WHERE co.collaboration_id = (SELECT collaboration_id FROM demo)
+  AND NOT EXISTS (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id)
+  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.collaboration_id = co.collaboration_id)
+RETURNING co.collaboration_id;
+
+--     A collaboration that was created and never used can be deleted ("DELETE 1"):
+--     accept another pending application, create its collaboration, then delete it.
+WITH accepted AS (
+    UPDATE applications SET status = 'accepted', resolved_at = now()
+    WHERE application_id = (SELECT a.application_id
+                            FROM applications a
+                            JOIN campaigns c ON c.campaign_id = a.campaign_id
+                            WHERE a.status = 'pending' AND c.status = 'open'
+                              AND NOT EXISTS (SELECT 1 FROM collaborations x
+                                              WHERE x.campaign_id = a.campaign_id AND x.creator_id = a.creator_id)
+                            ORDER BY a.application_id
+                            LIMIT 1)
+    RETURNING application_id, campaign_id, creator_id, proposed_fee
+)
+INSERT INTO collaborations (campaign_id, creator_id, application_id, agreed_fee)
+SELECT campaign_id, creator_id, application_id, proposed_fee FROM accepted
+RETURNING collaboration_id, application_id;
+
+DELETE FROM collaborations co
+WHERE co.collaboration_id = (SELECT max(collaboration_id) FROM collaborations)
+  AND NOT EXISTS (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id)
+  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.collaboration_id = co.collaboration_id)
+RETURNING co.collaboration_id, co.application_id;
+
 -- Undo everything above: the seed data is unchanged
 ROLLBACK;

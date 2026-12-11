@@ -278,6 +278,32 @@ def cancel(collaboration_id):
 
 # ── payments (FR-13, NFR-08) ────────────────────────────────────────────────────────────────
 
+@bp.route("/collaborations/<int:collaboration_id>/delete", methods=["POST"])
+@role_required("admin")
+def delete_collaboration(collaboration_id):
+    """Admin deletes a collaboration that was never used: no deliverables and no payments
+    (Milestone 2 delete rule; M1 Admin role: non-paid records where referential integrity permits).
+    The accepted source application or invitation is kept. Deliverables and payments reference the
+    collaboration with ON DELETE RESTRICT, so a row added in the meantime also blocks the deletion."""
+    if owner_of_collaboration(collaboration_id) is None:
+        abort(404)
+    try:
+        deleted = query_one(
+            """DELETE FROM collaborations co
+               WHERE co.collaboration_id = %(id)s
+                 AND NOT EXISTS (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id)
+                 AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.collaboration_id = co.collaboration_id)
+               RETURNING co.collaboration_id""",
+            {"id": collaboration_id})
+    except errors.ForeignKeyViolation:
+        deleted = None
+    if deleted is None:
+        flash("Not deleted: only a collaboration without deliverables and payments can be deleted.", "error")
+        return back_to(collaboration_id)
+    flash(f"Collaboration #{collaboration_id} was deleted.", "success")
+    return redirect(url_for("collaborations.list_collaborations"))
+
+
 @bp.route("/collaborations/<int:collaboration_id>/payments", methods=["POST"])
 @role_required("brand")
 def record_payment(collaboration_id):
