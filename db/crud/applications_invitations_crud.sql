@@ -105,7 +105,7 @@ WHERE a.creator_id = (SELECT creator_a FROM demo)
 ORDER BY a.created_at DESC
 LIMIT 20 OFFSET 0;
 
--- 5. READ · applications to one campaign, for the brand that owns it · GET /campaigns/<id>/applications
+-- 5. READ · applications to one campaign, for the brand that owns it · GET /brands/campaigns/<id>/applications
 --    The brand_id condition is the ownership check: another brand gets 0 rows (-> 403 in Flask).
 SELECT a.application_id, cr.display_name AS creator, cr.main_platform, cr.follower_count,
        a.proposed_fee, a.cover_note, a.status, a.created_at::date AS applied_on
@@ -150,7 +150,7 @@ RETURNING application_id;                                -- (0 rows)
 
 
 -- ═══════════════════ CREATE an invitation (FR-08) ═══════════════════
--- 10. CREATE · the brand invites creator A to its own open campaign · POST /campaigns/<id>/invite
+-- 10. CREATE · the brand invites creator A to its own open campaign · POST /brands/campaigns/<id>/invite/<creator_id>
 --     Allowed although A already applied: only an existing collaboration blocks an invitation.
 INSERT INTO invitations (campaign_id, creator_id, offered_fee, message)
 SELECT ca.campaign_id, d.creator_a, 1200.00, 'We would love to work with you on this campaign.'

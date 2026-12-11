@@ -66,7 +66,7 @@ separate test database (its name must contain `test`) created with `schema.sql`,
 | Derya Karadeniz | `psql -d teamsql -f users_brands_niches_tests.sql` |
 | Şükriye Ceren Örekli | `psql -d teamsql -f db/tests/creators_campaigns_tests.sql` · `python db/tests/test_creator_campaign_flask.py` |
 | Emir Selim İslam | `psql -d teamsql -f db/collaborations_payments_tests.sql` · `python db/tests/test_collaborations_payments_flask.py` · `python db/tests/payment_concurrency_test.py` (NFR-08) · `python db/tests/nfr03_sql_parameters_check.py --live` (NFR-03) |
-| Erdem Hasbek | `psql -d teamsql -f db/crud/applications_invitations_crud.sql` · `python db/tests/test_matching_flask.py` · `python db/tests/matching_concurrency_test.py` (NFR-05) |
+| Erdem Hasbek | `psql -d teamsql -f db/tests/applications_invitations_tests.sql` · `psql -d teamsql -f db/crud/applications_invitations_crud.sql` · `python db/tests/test_matching_flask.py` · `python db/tests/matching_concurrency_test.py` (NFR-05) |
 | Alperen Sağlam | `psql -d teamsql -f db/tests/deliverables_tests.sql` · `python db/tests/deliverables_crud_smoke.py` (seeded DB, `DATABASE_URL`) · `python db/tests/test_deliverables_flask.py` · `python db/tests/deliverables_concurrency_test.py` |
 
 ## Ownership
