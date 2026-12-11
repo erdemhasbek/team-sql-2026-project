@@ -3,13 +3,17 @@ import importlib
 import os
 import platform
 import sys
+import threading
 import time
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlencode
+from urllib.request import urlopen
 
 import psycopg
 from markupsafe import escape
 from psycopg.rows import dict_row
+from werkzeug.serving import make_server
 
 BENCHMARK_DATABASE_URL = os.environ.get(
     "BENCHMARK_DATABASE_URL", "postgresql:///teamsql_ceren_benchmark"
@@ -40,6 +44,17 @@ def build_requests(rows):
     return requests
 
 
+def response_matches(status_code, body, search_calls, result_rows, expected_title):
+    if status_code != 200 or search_calls != 1 or not result_rows:
+        return False
+    if expected_title not in {row["title"] for row in result_rows}:
+        return False
+    expected_row = next(row for row in result_rows if row["title"] == expected_title)
+    expected_html_title = str(escape(expected_row["title"])).encode()
+    expected_count = f'<td class="num">{expected_row["application_count"]}</td>'.encode()
+    return expected_html_title in body and expected_count in body
+
+
 def main():
     with psycopg.connect(BENCHMARK_DATABASE_URL, row_factory=dict_row) as conn:
         database_name = conn.execute(
@@ -51,7 +66,7 @@ def main():
         if count != 10_000:
             raise SystemExit(
                 f"Expected exactly 10000 campaigns in the dedicated benchmark database, got {count}. "
-                "Initialize an empty benchmark database with schema.sql and `python db/seed.py --scale 10`."
+                "Initialize an empty benchmark database with schema.sql and `python seed.py --scale 10`."
             )
         rows = conn.execute(
             """SELECT DISTINCT ON (c.title)
@@ -84,8 +99,10 @@ def main():
         return results
 
     route_module.repo.search_campaigns = measured_search
-    http_times = []
-    failures = []
+    test_client_times = []
+    test_client_failures = []
+    local_http_times = []
+    local_http_failures = []
     try:
         client = app.test_client()
         for index, (params, expected_title) in enumerate(requests, start=1):
@@ -93,44 +110,96 @@ def main():
             started = time.perf_counter()
             response = client.get("/campaigns?" + urlencode(params))
             elapsed = time.perf_counter() - started
-            http_times.append(elapsed)
+            test_client_times.append(elapsed)
             search_calls = len(sql_results) - request_sql_count
             result_rows = sql_results[-1] if search_calls == 1 else []
 
-            valid = response.status_code == 200 and search_calls == 1 and bool(result_rows)
-            if expected_title not in {row["title"] for row in result_rows}:
-                valid = False
-            if valid:
-                expected_row = next(row for row in result_rows if row["title"] == expected_title)
-                expected_html_title = str(escape(expected_row["title"])).encode()
-                expected_count = (
-                    f'<td class="num">{expected_row["application_count"]}</td>'.encode()
-                )
-                valid = expected_html_title in response.data and expected_count in response.data
+            valid = response_matches(
+                response.status_code, response.data, search_calls, result_rows, expected_title
+            )
             if not valid:
-                failures.append(index)
+                test_client_failures.append(index)
             status = "PASS" if valid else "FAIL"
             sql_elapsed = sql_times[-1] if len(sql_times) > request_sql_count else float("nan")
             print(
-                f"{index:02d}: {status} | SQL+fetch {sql_elapsed:.4f}s | "
-                f"Flask HTTP+render {elapsed:.4f}s | HTTP {response.status_code} | "
+                f"Test client {index:02d}: {status} | SQL+fetch {sql_elapsed:.4f}s | "
+                f"Flask route+render {elapsed:.4f}s | HTTP {response.status_code} | "
                 f"{len(result_rows)} rows"
             )
+
+        test_client_sql_times = list(sql_times)
+        server = make_server("127.0.0.1", 0, app, threaded=True)
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            for index, (params, expected_title) in enumerate(requests, start=1):
+                request_sql_count = len(sql_results)
+                url = f"http://127.0.0.1:{server.server_port}/campaigns?{urlencode(params)}"
+                started = time.perf_counter()
+                try:
+                    with urlopen(url, timeout=10) as response:
+                        status_code = response.status
+                        body = response.read()
+                except HTTPError as error:
+                    status_code = error.code
+                    body = error.read()
+                elapsed = time.perf_counter() - started
+                local_http_times.append(elapsed)
+                search_calls = len(sql_results) - request_sql_count
+                result_rows = sql_results[-1] if search_calls == 1 else []
+                valid = response_matches(
+                    status_code, body, search_calls, result_rows, expected_title
+                )
+                if not valid:
+                    local_http_failures.append(index)
+                sql_elapsed = sql_times[-1] if search_calls == 1 else float("nan")
+                print(
+                    f"Local WSGI HTTP {index:02d}: {'PASS' if valid else 'FAIL'} | "
+                    f"SQL+fetch {sql_elapsed:.4f}s | HTTP+render {elapsed:.4f}s | "
+                    f"HTTP {status_code} | {len(result_rows)} rows"
+                )
+        finally:
+            server.shutdown()
+            server.server_close()
+            server_thread.join()
+
+        local_http_sql_times = sql_times[len(test_client_sql_times):]
     finally:
         route_module.repo.search_campaigns = original_search
 
-    within_limit = sum(elapsed <= 1 for elapsed in http_times)
+    test_client_within_limit = sum(elapsed <= 1 for elapsed in test_client_times)
+    local_http_within_limit = sum(elapsed <= 1 for elapsed in local_http_times)
     print(platform.platform(), platform.python_version(), f"PostgreSQL {postgres_version}")
     print(
-        f"SQL search+fetch average/max: {sum(sql_times) / len(sql_times):.4f}s / "
-        f"{max(sql_times):.4f}s"
+        f"Test-client SQL search+fetch average/max: "
+        f"{sum(test_client_sql_times) / len(test_client_sql_times):.4f}s / "
+        f"{max(test_client_sql_times):.4f}s"
     )
     print(
-        f"Flask HTTP+template average/max: {sum(http_times) / len(http_times):.4f}s / "
-        f"{max(http_times):.4f}s"
+        f"Test-client route+template average/max: "
+        f"{sum(test_client_times) / len(test_client_times):.4f}s / "
+        f"{max(test_client_times):.4f}s"
     )
-    print(f"{within_limit}/20 HTTP requests within 1 second")
-    passed = len(http_times) == 20 and not failures and within_limit >= 19
+    print(
+        f"Local WSGI SQL search+fetch average/max: "
+        f"{sum(local_http_sql_times) / len(local_http_sql_times):.4f}s / "
+        f"{max(local_http_sql_times):.4f}s"
+    )
+    print(
+        f"Local WSGI HTTP+template average/max: "
+        f"{sum(local_http_times) / len(local_http_times):.4f}s / "
+        f"{max(local_http_times):.4f}s"
+    )
+    print(f"Test client: {test_client_within_limit}/20 within 1 second")
+    print(f"Local WSGI HTTP: {local_http_within_limit}/20 within 1 second")
+    passed = (
+        len(test_client_times) == 20
+        and not test_client_failures
+        and test_client_within_limit >= 19
+        and len(local_http_times) == 20
+        and not local_http_failures
+        and local_http_within_limit >= 19
+    )
     print("NFR-04 HTTP benchmark:", "PASS" if passed else "FAIL")
     return 0 if passed else 1
 

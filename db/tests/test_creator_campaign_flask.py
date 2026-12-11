@@ -4,7 +4,7 @@ import unittest
 import uuid
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import psycopg
 from psycopg.rows import dict_row
@@ -505,7 +505,20 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
         response = self.client.get(
             f"/brands/campaigns/{self.campaign_id}/invitable-creators"
         )
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 302)
+        redirect = urlsplit(response.location)
+        self.assertEqual(redirect.path, "/login")
+        self.assertEqual(
+            parse_qs(redirect.query).get("next"),
+            [f"/brands/campaigns/{self.campaign_id}/invitable-creators"],
+        )
+
+        self.session(self.other_brand_id)
+        response = self.client.get(
+            f"/brands/campaigns/{self.campaign_id}/invitable-creators"
+        )
+        self.assertEqual(response.status_code, 404)
+
         self.session(self.brand_id)
         response = self.client.get(
             f"/brands/campaigns/{self.campaign_id}/invitable-creators"
