@@ -8,6 +8,7 @@ JOIN users u ON u.user_id = b.brand_id
 JOIN niches n ON n.niche_id = c.niche_id
 LEFT JOIN applications a ON a.campaign_id = c.campaign_id
 WHERE c.status = 'open' AND u.status = 'active'
+  AND c.end_date >= CURRENT_DATE
   AND (%(niche_id)s::integer IS NULL OR c.niche_id = %(niche_id)s)
   AND (%(min_budget)s::numeric IS NULL OR c.budget >= %(min_budget)s)
   AND (%(max_budget)s::numeric IS NULL OR c.budget <= %(max_budget)s)

@@ -5,6 +5,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+class BudgetBelowCommitments(ValueError):
+    def __init__(self, committed):
+        self.committed = committed
+        super().__init__(
+            f"Campaign budget cannot be lower than existing commitments ({committed:.2f})."
+        )
+
+
 def save_creator(conn, creator_id, display_name, bio, main_platform, follower_count, niche_ids):
     with conn.transaction():
         row = conn.execute('''SELECT user_id FROM users WHERE user_id=%s AND role='creator' AND status='active' FOR UPDATE''', (creator_id,)).fetchone()
@@ -32,11 +40,24 @@ def create_campaign(conn, brand_id, niche_id, title, requirements, budget, start
         (niche_id,title,requirements,budget,start_date,end_date,brand_id)).fetchone()
 
 def edit_campaign(conn, brand_id, campaign_id, niche_id, title, requirements, budget, start_date, end_date):
-    return conn.execute('''UPDATE campaigns SET niche_id=%s,title=%s,requirements=%s,budget=%s,start_date=%s,end_date=%s
-        WHERE campaign_id=%s AND brand_id=%s
-          AND EXISTS(SELECT 1 FROM users WHERE user_id=%s AND role='brand' AND status='active')
-        RETURNING campaign_id''',
-        (niche_id,title,requirements,budget,start_date,end_date,campaign_id,brand_id,brand_id)).fetchone()
+    with conn.transaction():
+        campaign = conn.execute('''SELECT c.campaign_id
+            FROM campaigns c JOIN users u ON u.user_id=c.brand_id
+            WHERE c.campaign_id=%s AND c.brand_id=%s
+              AND u.role='brand' AND u.status='active'
+            FOR UPDATE OF c''', (campaign_id, brand_id)).fetchone()
+        if not campaign:
+            return None
+        commitments = conn.execute('''SELECT COALESCE(SUM(agreed_fee), 0) AS committed
+            FROM collaborations
+            WHERE campaign_id=%s AND status <> 'cancelled' ''', (campaign_id,)).fetchone()
+        if budget < commitments["committed"]:
+            raise BudgetBelowCommitments(commitments["committed"])
+        return conn.execute('''UPDATE campaigns SET niche_id=%s,title=%s,requirements=%s,budget=%s,start_date=%s,end_date=%s
+            WHERE campaign_id=%s AND brand_id=%s
+              AND EXISTS(SELECT 1 FROM users WHERE user_id=%s AND role='brand' AND status='active')
+            RETURNING campaign_id''',
+            (niche_id,title,requirements,budget,start_date,end_date,campaign_id,brand_id,brand_id)).fetchone()
 
 def set_campaign_status(conn, brand_id, campaign_id, status):
     if status not in ('open','closed'):

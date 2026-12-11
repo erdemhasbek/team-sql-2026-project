@@ -75,6 +75,7 @@ def main():
                JOIN brands b ON b.brand_id = c.brand_id
                JOIN users u ON u.user_id = b.brand_id
                WHERE c.status = 'open' AND u.status = 'active'
+                 AND c.end_date >= CURRENT_DATE
                  AND c.title !~ '[%_]'
                ORDER BY c.title, c.campaign_id
                LIMIT 20"""

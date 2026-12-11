@@ -9,6 +9,16 @@
 <p><strong>Dates:</strong> {{ campaign.start_date }} – {{ campaign.end_date }}</p>
 <h2>Requirements</h2>
 <p>{{ campaign.requirements }}</p>
+{% if g.user and g.user.role == 'brand' %}
+<p>
+  {% if has_endpoint('matching.campaign_applications') %}
+  <a href="{{ url_for('matching.campaign_applications', campaign_id=campaign.campaign_id) }}">Applications</a>
+  {% endif %}
+  {% if has_endpoint('matching.brand_invitations') %}
+  · <a href="{{ url_for('matching.brand_invitations', campaign_id=campaign.campaign_id) }}">Invitations</a>
+  {% endif %}
+</p>
+{% endif %}
 <p>
   <a href="{{ url_for('creator_campaigns.campaign_edit', campaign_id=campaign.campaign_id) }}"><button type="button">Edit</button></a>
   {% if campaign.status == "open" %}

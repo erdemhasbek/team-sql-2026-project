@@ -6,7 +6,8 @@ JOIN creators cr ON cr.creator_id = cn.creator_id
 JOIN users u ON u.user_id = cr.creator_id
 JOIN users bu ON bu.user_id = c.brand_id
 WHERE c.campaign_id = %(campaign_id)s AND c.brand_id = %(brand_id)s
-  AND c.status = 'open' AND u.status = 'active' AND bu.status = 'active'
+  AND c.status = 'open' AND c.end_date >= CURRENT_DATE
+  AND u.status = 'active' AND bu.status = 'active'
   AND cr.follower_count >= %(min_followers)s
   AND cr.follower_count <= %(max_followers)s
   AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.campaign_id = c.campaign_id AND a.creator_id = cr.creator_id)
