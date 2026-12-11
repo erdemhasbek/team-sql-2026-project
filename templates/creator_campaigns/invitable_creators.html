@@ -14,13 +14,18 @@
 {% if rows %}
 <p class="muted">{{ total }} eligible creator(s)</p>
 <table>
-  <tr><th>Creator</th><th>Platform</th><th class="num">Followers</th><th></th></tr>
+  <tr><th>Creator</th><th>Platform</th><th class="num">Followers</th><th></th><th></th></tr>
   {% for creator in rows %}
   <tr>
     <td>{{ creator.display_name }}</td>
     <td>{{ creator.main_platform }}</td>
     <td class="num">{{ creator.follower_count }}</td>
     <td><a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id) }}">View profile</a></td>
+    <td>
+      {% if g.user and g.user.role == 'brand' and has_endpoint('matching.invite') %}
+      <a href="{{ url_for('matching.invite', campaign_id=campaign.campaign_id, creator_id=creator.creator_id) }}">Invite</a>
+      {% endif %}
+    </td>
   </tr>
   {% endfor %}
 </table>

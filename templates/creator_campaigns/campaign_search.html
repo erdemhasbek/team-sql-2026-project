@@ -31,7 +31,7 @@
 {% if rows %}
 <p class="muted">{{ total }} matching campaign(s)</p>
 <table>
-  <tr><th>Campaign</th><th>Brand</th><th>Niche</th><th class="num">Budget</th><th>Dates</th><th class="num">Applications</th></tr>
+  <tr><th>Campaign</th><th>Brand</th><th>Niche</th><th class="num">Budget</th><th>Dates</th><th class="num">Applications</th><th></th></tr>
   {% for campaign in rows %}
   <tr>
     <td><strong>{{ campaign.title }}</strong><br><span class="muted">{{ campaign.requirements }}</span></td>
@@ -40,6 +40,11 @@
     <td class="num">{{ campaign.budget }}</td>
     <td>{{ campaign.start_date }} – {{ campaign.end_date }}</td>
     <td class="num">{{ campaign.application_count }}</td>
+    <td>
+      {% if g.user and g.user.role == 'creator' and has_endpoint('matching.apply') %}
+      <a href="{{ url_for('matching.apply', campaign_id=campaign.campaign_id) }}">Apply</a>
+      {% endif %}
+    </td>
   </tr>
   {% endfor %}
 </table>

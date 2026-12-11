@@ -1,5 +1,7 @@
 import os
 import sys
+import threading
+import time
 import unittest
 import uuid
 from datetime import date, timedelta
@@ -323,6 +325,35 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
         self.assertEqual(updated["title"], "Audit Edited Campaign")
         self.assertEqual(str(updated["budget"]), "3000.00")
 
+    def test_matching_links_are_rendered_for_the_expected_roles(self):
+        search_url = f"/campaigns?{urlencode({'keyword': 'Audit Search Campaign'})}"
+        guest_response = self.client.get(search_url)
+        self.assertNotIn(f"/campaigns/{self.campaign_id}/apply".encode(), guest_response.data)
+
+        self.session(self.creator_id)
+        creator_response = self.client.get(search_url)
+        self.assertIn(f'href="/campaigns/{self.campaign_id}/apply"'.encode(), creator_response.data)
+
+        self.session(self.brand_id)
+        brand_response = self.client.get(search_url)
+        self.assertNotIn(f"/campaigns/{self.campaign_id}/apply".encode(), brand_response.data)
+
+        detail = self.client.get(f"/brands/campaigns/{self.campaign_id}")
+        self.assertIn(
+            f'href="/brands/campaigns/{self.campaign_id}/applications"'.encode(),
+            detail.data,
+        )
+        invitation_link = f"/brands/invitations?campaign_id={self.campaign_id}".encode()
+        self.assertIn(invitation_link, detail.data)
+
+        invitable = self.client.get(
+            f"/brands/campaigns/{self.campaign_id}/invitable-creators"
+        )
+        self.assertIn(
+            f'href="/brands/campaigns/{self.campaign_id}/invite/{self.creator_id}"'.encode(),
+            invitable.data,
+        )
+
     def test_another_brand_cannot_change_campaign(self):
         response = self.post_as(
             self.other_brand_id,
@@ -375,6 +406,29 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
             )["status"],
             "open",
         )
+
+    def test_repeated_campaign_close_and_reopen_show_clear_messages(self):
+        response = self.post_as(
+            self.brand_id, f"/brands/campaigns/{self.campaign_id}/close", {}
+        )
+        self.assertEqual(response.status_code, 302)
+        response = self.post_as(
+            self.brand_id, f"/brands/campaigns/{self.campaign_id}/close", {}
+        )
+        self.assertEqual(response.status_code, 302)
+        detail = self.client.get(response.location)
+        self.assertIn(b"Campaign is already closed.", detail.data)
+
+        response = self.post_as(
+            self.brand_id, f"/brands/campaigns/{self.campaign_id}/reopen", {}
+        )
+        self.assertEqual(response.status_code, 302)
+        response = self.post_as(
+            self.brand_id, f"/brands/campaigns/{self.campaign_id}/reopen", {}
+        )
+        self.assertEqual(response.status_code, 302)
+        detail = self.client.get(response.location)
+        self.assertIn(b"Campaign is already open.", detail.data)
 
     def test_campaign_without_dependencies_can_be_deleted(self):
         response = self.post_as(
@@ -450,6 +504,47 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(b"Audit Search Campaign", response.data)
 
+    def test_campaign_search_excludes_expired_open_campaigns_and_counts_consistently(self):
+        expired_id = self.create_campaign(title="Expiration expired")
+        active_id = self.create_campaign(title="Expiration active")
+        with psycopg.connect(TEST_DATABASE_URL) as conn:
+            conn.execute(
+                """UPDATE campaigns
+                   SET title=CASE WHEN campaign_id=%s THEN 'Expiration active'
+                                  ELSE 'Expiration expired' END,
+                       start_date=CASE WHEN campaign_id=%s THEN CURRENT_DATE
+                                       ELSE CURRENT_DATE - 30 END,
+                       end_date=CASE WHEN campaign_id=%s THEN CURRENT_DATE + 30
+                                     ELSE CURRENT_DATE - 1 END
+                   WHERE campaign_id = ANY(%s)""",
+                (active_id, active_id, active_id, [expired_id, active_id]),
+            )
+        response = self.client.get(
+            f"/campaigns?{urlencode({'keyword': 'Expiration'})}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"1 matching campaign(s)", response.data)
+        self.assertIn(b"Expiration active", response.data)
+        self.assertNotIn(b"Expiration expired", response.data)
+
+    def test_expired_open_campaign_cannot_list_invitable_creators(self):
+        campaign_id = self.create_campaign(title="Expired invite target")
+        with psycopg.connect(TEST_DATABASE_URL) as conn:
+            conn.execute(
+                """UPDATE campaigns
+                   SET start_date=CURRENT_DATE - 30, end_date=CURRENT_DATE - 1
+                   WHERE campaign_id=%s""",
+                (campaign_id,),
+            )
+        self.session(self.brand_id)
+        response = self.client.get(
+            f"/brands/campaigns/{campaign_id}/invitable-creators",
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"This campaign has already ended.", response.data)
+        self.assertNotIn(b"Eligible Creator", response.data)
+
     def test_campaign_search_application_count_matches(self):
         self.create_application(self.campaign_id, self.creator_id)
         self.create_application(self.campaign_id, self.other_creator_id)
@@ -458,6 +553,153 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'<td class="num">2</td>', response.data)
+
+    def test_campaign_budget_cannot_be_lower_than_commitments_but_can_equal(self):
+        self.create_collaboration(self.campaign_id, self.creator_id)
+        with psycopg.connect(TEST_DATABASE_URL) as conn:
+            conn.execute(
+                "UPDATE collaborations SET agreed_fee=1500 WHERE campaign_id=%s",
+                (self.campaign_id,),
+            )
+
+        response = self.post_as(
+            self.brand_id,
+            f"/brands/campaigns/{self.campaign_id}/edit",
+            self.campaign_form(title="Rejected lower budget", budget="1499.99"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"cannot be lower than existing commitments (1500.00)", response.data)
+        self.assertEqual(
+            str(self.query_one(
+                "SELECT budget FROM campaigns WHERE campaign_id=%s", (self.campaign_id,)
+            )["budget"]),
+            "2500.00",
+        )
+
+        response = self.post_as(
+            self.brand_id,
+            f"/brands/campaigns/{self.campaign_id}/edit",
+            self.campaign_form(title="Equal commitment budget", budget="1500.00"),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            str(self.query_one(
+                "SELECT budget FROM campaigns WHERE campaign_id=%s", (self.campaign_id,)
+            )["budget"]),
+            "1500.00",
+        )
+
+    def test_cancelled_collaboration_is_excluded_from_budget_commitments(self):
+        collaboration_id = self.create_collaboration(self.campaign_id, self.creator_id)
+        with psycopg.connect(TEST_DATABASE_URL) as conn:
+            conn.execute(
+                """UPDATE collaborations
+                   SET agreed_fee=1500, status='cancelled', ended_at=now()
+                   WHERE collaboration_id=%s""",
+                (collaboration_id,),
+            )
+        response = self.post_as(
+            self.brand_id,
+            f"/brands/campaigns/{self.campaign_id}/edit",
+            self.campaign_form(title="Budget without cancelled fee", budget="100.00"),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            str(self.query_one(
+                "SELECT budget FROM campaigns WHERE campaign_id=%s", (self.campaign_id,)
+            )["budget"]),
+            "100.00",
+        )
+
+    def test_campaign_edit_racing_with_matching_acceptance_preserves_budget_limit(self):
+        application_id = self.create_application(self.campaign_id, self.creator_id)
+        with psycopg.connect(TEST_DATABASE_URL) as conn:
+            conn.execute(
+                "UPDATE applications SET proposed_fee=1500 WHERE application_id=%s",
+                (application_id,),
+            )
+
+        import routes.matching as matching_routes
+
+        acceptance_locked_campaign = threading.Event()
+        release_acceptance = threading.Event()
+        edit_started = threading.Event()
+        worker_errors = []
+        accept_responses = []
+        edit_responses = []
+        original_check = matching_routes.check_accept_allowed
+
+        def pause_after_campaign_lock(campaign, fee, creator_active):
+            acceptance_locked_campaign.set()
+            if not release_acceptance.wait(5):
+                raise TimeoutError("Timed out while coordinating the concurrency test.")
+            return original_check(campaign, fee, creator_active)
+
+        def post_as_user(user_id, path, values, responses):
+            try:
+                client = self.app.test_client()
+                with client.session_transaction() as session:
+                    session["user_id"] = user_id
+                    session["csrf_token"] = "test-token"
+                responses.append(
+                    client.post(path, data={"csrf_token": "test-token", **values})
+                )
+            except BaseException as error:
+                worker_errors.append(error)
+
+        matching_routes.check_accept_allowed = pause_after_campaign_lock
+        accept_thread = threading.Thread(
+            target=post_as_user,
+            args=(
+                self.brand_id,
+                f"/applications/{application_id}/accept",
+                {"seen_fee": "1500.00"},
+                accept_responses,
+            ),
+        )
+        edit_thread = threading.Thread(
+            target=lambda: (
+                edit_started.set(),
+                post_as_user(
+                    self.brand_id,
+                    f"/brands/campaigns/{self.campaign_id}/edit",
+                    self.campaign_form(title="Concurrent lower budget", budget="1000.00"),
+                    edit_responses,
+                ),
+            )
+        )
+        try:
+            accept_thread.start()
+            self.assertTrue(acceptance_locked_campaign.wait(5))
+            edit_thread.start()
+            self.assertTrue(edit_started.wait(5))
+            time.sleep(0.15)
+        finally:
+            release_acceptance.set()
+            accept_thread.join(10)
+            if edit_thread.ident is not None:
+                edit_thread.join(10)
+            matching_routes.check_accept_allowed = original_check
+
+        self.assertFalse(accept_thread.is_alive())
+        self.assertFalse(edit_thread.is_alive())
+        self.assertEqual(worker_errors, [])
+        self.assertEqual(len(accept_responses), 1)
+        self.assertEqual(accept_responses[0].status_code, 302)
+        self.assertEqual(len(edit_responses), 1)
+        self.assertEqual(edit_responses[0].status_code, 200)
+        self.assertIn(b"cannot be lower than existing commitments (1500.00)", edit_responses[0].data)
+
+        values = self.query_one(
+            """SELECT c.budget,
+                      (SELECT COALESCE(SUM(co.agreed_fee), 0)
+                       FROM collaborations co
+                       WHERE co.campaign_id=c.campaign_id AND co.status <> 'cancelled') AS committed
+               FROM campaigns c WHERE c.campaign_id=%s""",
+            (self.campaign_id,),
+        )
+        self.assertEqual(str(values["budget"]), "2500.00")
+        self.assertEqual(str(values["committed"]), "1500.00")
 
     def test_creator_search_filters_and_guest_public_profile(self):
         self.session(self.brand_id)

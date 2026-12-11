@@ -275,6 +275,8 @@ def campaign_edit(campaign_id):
                 )
             except (errors.ForeignKeyViolation, errors.CheckViolation) as error:
                 flash(f"Campaign could not be updated: {error.diag.message_primary}", "error")
+            except repo.BudgetBelowCommitments as error:
+                flash(str(error), "error")
             else:
                 if row is None:
                     abort(403)
@@ -291,16 +293,34 @@ def campaign_status(campaign_id, status):
     if status not in ("close", "reopen"):
         abort(404)
     database_status = "closed" if status == "close" else "open"
+    current = None
     try:
         with transaction():
             row = repo.set_campaign_status(
                 get_db(), g.user["user_id"], campaign_id, database_status,
             )
+            if row is None:
+                current = query_one(
+                    """SELECT c.status
+                       FROM campaigns c JOIN users u ON u.user_id=c.brand_id
+                       WHERE c.campaign_id=%(id)s AND c.brand_id=%(uid)s
+                         AND u.role='brand' AND u.status='active'""",
+                    {"id": campaign_id, "uid": g.user["user_id"]},
+                )
     except (psycopg.Error, ValueError) as error:
         flash(f"Campaign status could not be changed: {error}", "error")
         return redirect(url_for("creator_campaigns.brand_campaign_detail",
                                 campaign_id=campaign_id))
     if row is None:
+        if current is None:
+            abort(403)
+        if current["status"] == database_status:
+            flash(
+                "Campaign is already open." if database_status == "open" else "Campaign is already closed.",
+                "info",
+            )
+            return redirect(url_for("creator_campaigns.brand_campaign_detail",
+                                    campaign_id=campaign_id))
         abort(403)
     flash("Campaign reopened." if database_status == "open" else "Campaign closed.", "success")
     return redirect(url_for("creator_campaigns.brand_campaign_detail",
@@ -376,6 +396,7 @@ def campaign_search():
                FROM campaigns c JOIN brands b ON b.brand_id=c.brand_id
                JOIN users u ON u.user_id=b.brand_id JOIN niches n ON n.niche_id=c.niche_id
                WHERE c.status='open' AND u.status='active'
+                 AND c.end_date >= CURRENT_DATE
                  AND (%(niche_id)s::integer IS NULL OR c.niche_id=%(niche_id)s)
                  AND (%(min_budget)s::numeric IS NULL OR c.budget >= %(min_budget)s)
                  AND (%(max_budget)s::numeric IS NULL OR c.budget <= %(max_budget)s)
@@ -468,7 +489,8 @@ def creator_search():
 @role_required("brand")
 def invitable_creators(campaign_id):
     campaign = query_one(
-        """SELECT c.campaign_id, c.title, c.status, c.niche_id
+        """SELECT c.campaign_id, c.title, c.status, c.niche_id,
+                  c.end_date < CURRENT_DATE AS ended
            FROM campaigns c JOIN users u ON u.user_id=c.brand_id
            WHERE c.campaign_id=%(id)s AND c.brand_id=%(uid)s
              AND u.status='active'""",
@@ -478,6 +500,9 @@ def invitable_creators(campaign_id):
         abort(404)
     if campaign["status"] != "open":
         flash("Only open campaigns can list invitable creators.", "error")
+        return redirect(url_for("creator_campaigns.brand_campaign_detail", campaign_id=campaign_id))
+    if campaign["ended"]:
+        flash("This campaign has already ended.", "error")
         return redirect(url_for("creator_campaigns.brand_campaign_detail", campaign_id=campaign_id))
 
     raw_min_followers = request.args.get("min_followers")
@@ -513,6 +538,7 @@ def invitable_creators(campaign_id):
                JOIN users u ON u.user_id=cr.creator_id
                WHERE c.campaign_id=%(id)s AND c.brand_id=%(uid)s
                  AND c.status='open' AND u.status='active'
+                 AND c.end_date >= CURRENT_DATE
                  AND cr.follower_count >= %(min)s AND cr.follower_count <= %(max)s
                  AND NOT EXISTS (SELECT 1 FROM applications a
                                  WHERE a.campaign_id=c.campaign_id AND a.creator_id=cr.creator_id)
