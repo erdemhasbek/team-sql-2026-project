@@ -8,7 +8,8 @@
 <p><strong>Creator:</strong> {{ co.creator }}</p>
 <p><strong>Source:</strong> {% if co.application_id %}application #{{ co.application_id }}{% else %}invitation #{{ co.invitation_id }}{% endif %}</p>
 <p><strong>Dates:</strong> {{ co.created_at.strftime('%Y-%m-%d %H:%M') }} – {{ co.ended_at.strftime('%Y-%m-%d %H:%M') if co.ended_at else 'ongoing' }}</p>
-<p><strong>Deliverables:</strong> {{ deliverables.approved }} of {{ deliverables.total }} approved</p>
+<p><strong>Deliverables:</strong> {{ deliverables.approved }} of {{ deliverables.total }} approved
+  {% if has_endpoint('deliverables.collaboration_deliverables') %}· <a href="{{ url_for('deliverables.collaboration_deliverables', collaboration_id=co.collaboration_id) }}">Open deliverables</a>{% endif %}</p>
 
 <h2>Money</h2>
 <p><strong>Agreed fee:</strong> {{ co.agreed_fee }}</p>

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Deliverables · collaboration {{ co.collaboration_id }}{% endblock %}
+{% block content %}
+<h1>Deliverables of collaboration #{{ co.collaboration_id }}</h1>
+<p><strong>Campaign:</strong> {{ co.campaign }} · <strong>Brand:</strong> {{ co.brand }} ·
+   <strong>Creator:</strong> {{ co.creator }} · <span class="badge {{ co.status }}">{{ co.status }}</span></p>
+{% if has_endpoint('collaborations.show_collaboration') %}
+<p><a href="{{ url_for('collaborations.show_collaboration', collaboration_id=co.collaboration_id) }}">Collaboration details and payments</a></p>
+{% endif %}
+
+{% if rows %}
+<table>
+  <tr><th>#</th><th>Deliverable</th><th>Due</th><th>Status</th><th class="num">Revision rounds</th>
+      <th class="num">Metric snapshots</th><th>Submitted</th><th>Approved</th><th></th></tr>
+  {% for d in rows %}
+  <tr>
+    <td>{{ d.deliverable_id }}</td>
+    <td>{{ d.title }}</td>
+    <td class="{% if d.overdue %}bad{% endif %}">{{ d.due_date }}{% if d.overdue %} · overdue{% endif %}</td>
+    <td><span class="badge {{ d.status }}">{{ d.status|replace('_', ' ') }}</span></td>
+    <td class="num">{{ d.revision_rounds }}</td>
+    <td class="num">{{ d.snapshots }}</td>
+    <td>{{ d.submitted_at.strftime('%Y-%m-%d') if d.submitted_at else '' }}</td>
+    <td>{{ d.approved_at.strftime('%Y-%m-%d') if d.approved_at else '' }}</td>
+    <td class="actions"><a href="{{ url_for('deliverables.show_deliverable', deliverable_id=d.deliverable_id) }}">Open</a></td>
+  </tr>
+  {% endfor %}
+</table>
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('deliverables.collaboration_deliverables', collaboration_id=co.collaboration_id, page=page-1) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('deliverables.collaboration_deliverables', collaboration_id=co.collaboration_id, page=page+1) }}">Next</a>{% endif %}
+</div>
+{% elif page > 1 %}
+<p class="muted">No deliverables on this page.</p>
+{% else %}
+<p class="muted">No deliverables defined yet.</p>
+{% endif %}
+
+{% if is_brand and co.status == 'active' %}
+<h2>Define a deliverable</h2>
+<form method="post" action="{{ url_for('deliverables.create_deliverable', collaboration_id=co.collaboration_id) }}" class="card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Title
+    <input name="title" maxlength="150" required value="{{ form.title or '' }}" placeholder="e.g. 60-second Instagram reel"
+           {% if errors.title %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if errors.title %}<span class="field-error">{{ errors.title }}</span>{% endif %}
+  </label>
+  <label>Description (optional)
+    <textarea name="description" rows="3" maxlength="2000"
+              {% if errors.description %}class="invalid" aria-invalid="true"{% endif %}>{{ form.description or '' }}</textarea>
+    {% if errors.description %}<span class="field-error">{{ errors.description }}</span>{% endif %}
+  </label>
+  <label>Due date (today or later; campaign ends {{ co.campaign_end }})
+    <input type="date" name="due_date" required min="{{ today }}" value="{{ form.due_date or '' }}"
+           {% if errors.due_date %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if errors.due_date %}<span class="field-error">{{ errors.due_date }}</span>{% endif %}
+  </label>
+  <button type="submit">Define deliverable</button>
+</form>
+{% elif is_brand %}
+<p class="muted">The collaboration is {{ co.status }}, so no deliverables can be added.</p>
+{% endif %}
+{% endblock %}

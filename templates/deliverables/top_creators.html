@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Top creators{% endblock %}
+{% block content %}
+<h1>Creators above the campaign's engagement</h1>
+<p class="muted">Q-06 · engagement rate = (likes + comments) / views, from the latest metric snapshot of each approved
+deliverable. A creator is listed when their rate is higher than the campaign's rate over all its measured creators
+(the same rate the campaign report shows). Cost per click = agreed fee / clicks.</p>
+{% if brands %}
+<form method="get" class="filters">
+  <label>Brand
+    <select name="brand_id">
+      {% for b in brands %}<option value="{{ b.brand_id }}" {% if b.brand_id == brand_id %}selected{% endif %}>{{ b.company_name }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show campaigns</button>
+</form>
+{% endif %}
+{% if campaigns %}
+<form method="get" class="filters">
+  <label>Campaign
+    <select name="campaign_id">
+      {% for c in campaigns %}<option value="{{ c.campaign_id }}" {% if campaign and c.campaign_id == campaign.campaign_id %}selected{% endif %}>{{ c.title }} ({{ c.status }}, {{ c.measured_creators }} measured creator{{ '' if c.measured_creators == 1 else 's' }})</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show</button>
+</form>
+{% elif brand_id %}
+<p class="muted">This brand has no campaigns yet.</p>
+{% endif %}
+
+{% if campaign and summary %}
+<h2>{{ campaign.title }}</h2>
+<table class="kv">
+  <tr><th>Measured creators</th><td>{{ summary.measured_creators }}</td></tr>
+  <tr><th>Views</th><td>{{ "{:,}".format(summary.views) }}</td></tr>
+  <tr><th>Likes + comments</th><td>{{ "{:,}".format(summary.interactions) }}</td></tr>
+  <tr><th>Campaign engagement</th><td>{{ summary.campaign_rate ~ ' %' if summary.campaign_rate is not none else '–' }}</td></tr>
+</table>
+{% if rows %}
+<p class="muted">{{ total }} creator(s) above {{ summary.campaign_rate }} %</p>
+<table>
+  <tr><th>Creator</th><th>Platform</th><th class="num">Deliverables</th><th class="num">Views</th><th class="num">Likes + comments</th>
+      <th class="num">Clicks</th><th class="num">Engagement</th><th class="num">Above campaign by</th>
+      <th class="num">Agreed fee</th><th class="num">Cost per click</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.display_name }}</td>
+    <td>{{ r.main_platform }}</td>
+    <td class="num">{{ r.deliverables }}</td>
+    <td class="num">{{ "{:,}".format(r.views) }}</td>
+    <td class="num">{{ "{:,}".format(r.interactions) }}</td>
+    <td class="num">{{ "{:,}".format(r.clicks) }}</td>
+    <td class="num ok">{{ r.engagement_rate }} %</td>
+    <td class="num">+{{ r.engagement_rate - summary.campaign_rate }} pts</td>
+    <td class="num">{{ r.agreed_fee }}</td>
+    <td class="num">{{ r.cost_per_click if r.cost_per_click is not none else '–' }}</td>
+    <td class="actions"><a href="{{ url_for('deliverables.collaboration_deliverables', collaboration_id=r.collaboration_id) }}">Deliverables</a></td>
+  </tr>
+  {% endfor %}
+</table>
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('deliverables.top_creators_report', campaign_id=campaign.campaign_id, page=page-1) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('deliverables.top_creators_report', campaign_id=campaign.campaign_id, page=page+1) }}">Next</a>{% endif %}
+</div>
+{% elif summary.measured_creators == 0 %}
+<p class="muted">No creator of this campaign has entered metrics for an approved deliverable yet.</p>
+{% elif summary.measured_creators == 1 %}
+<p class="muted">Only one creator has metrics, so the campaign's rate is that creator's rate and nobody can be above it.</p>
+{% elif page > 1 %}
+<p class="muted">No creators on this page.</p>
+{% else %}
+<p class="muted">No creator is above the campaign's rate (all measured creators have the same rate).</p>
+{% endif %}
+{% endif %}
+{% endblock %}

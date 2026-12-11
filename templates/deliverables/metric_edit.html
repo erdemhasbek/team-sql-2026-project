@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Edit snapshot{% endblock %}
+{% block content %}
+<h1>Edit the snapshot of {{ metric.measured_on }}</h1>
+<p class="muted">Deliverable: <a href="{{ url_for('deliverables.show_deliverable', deliverable_id=metric.deliverable_id) }}">{{ metric.title }}</a>.
+The day of a snapshot cannot change; delete it and add a new one instead. The totals must stay between the
+previous and the next snapshot.</p>
+<form method="post" class="card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for name in ('views', 'likes', 'comments', 'clicks') %}
+  <label>{{ name|capitalize }} (total so far)
+    <input name="{{ name }}" inputmode="numeric" required value="{{ form[name] }}"
+           {% if errors[name] %}class="invalid" aria-invalid="true"{% endif %}>
+    {% if errors[name] %}<span class="field-error">{{ errors[name] }}</span>{% endif %}
+  </label>
+  {% endfor %}
+  <button type="submit">Save changes</button>
+</form>
+<p><a href="{{ url_for('deliverables.show_deliverable', deliverable_id=metric.deliverable_id) }}">Cancel</a></p>
+{% endblock %}

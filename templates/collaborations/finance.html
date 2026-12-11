@@ -38,7 +38,8 @@
     <td class="num">{{ "{:,}".format(r.likes + r.comments) }}</td>
     <td class="num">{{ "{:,}".format(r.clicks) }}</td>
     <td class="num">{{ r.engagement_rate ~ ' %' if r.engagement_rate is not none else '–' }}</td>
-    <td class="actions">{% if r.collaborations or r.cancelled %}<a href="{{ url_for('collaborations.list_collaborations', campaign_id=r.campaign_id) }}">Collaborations</a>{% endif %}</td>
+    <td class="actions">{% if r.collaborations or r.cancelled %}<a href="{{ url_for('collaborations.list_collaborations', campaign_id=r.campaign_id) }}">Collaborations</a>{% endif %}
+      {% if r.views and has_endpoint('deliverables.top_creators_report') %}<a href="{{ url_for('deliverables.top_creators_report', campaign_id=r.campaign_id) }}">Top creators</a>{% endif %}</td>
   </tr>
   {% endfor %}
   <tr class="total">

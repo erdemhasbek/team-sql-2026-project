@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Overdue deliverables{% endblock %}
+{% block content %}
+<h1>Overdue deliverables</h1>
+<p class="muted">Q-07 · deliverables of active collaborations that are past their due date and still wait for the
+creator (pending or revision requested), with the number of revision rounds. Today: {{ today }}.</p>
+{% if brands %}
+<form method="get" class="filters">
+  <label>Brand
+    <select name="brand_id">
+      {% for b in brands %}<option value="{{ b.brand_id }}" {% if b.brand_id == brand_id %}selected{% endif %}>{{ b.company_name }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show</button>
+</form>
+{% endif %}
+{% if waiting %}
+<p>Not overdue but waiting for {{ 'your' if g.user.role == 'brand' else "the brand's" }} review:
+  {% if g.user.role == 'brand' %}<a href="{{ url_for('deliverables.list_deliverables', status='submitted') }}">{{ waiting }} submission(s)</a>
+  {% else %}{{ waiting }} submission(s){% endif %}.</p>
+{% endif %}
+{% if rows %}
+<p class="muted">{{ total }} overdue deliverable(s)</p>
+<table>
+  <tr><th>#</th><th>Deliverable</th><th>Creator</th><th>Campaign</th><th>Status</th><th>Due</th>
+      <th class="num">Days overdue</th><th class="num">Revision rounds</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.deliverable_id }}</td>
+    <td>{{ r.title }}</td>
+    <td>{{ r.display_name }}</td>
+    <td>{{ r.campaign }}</td>
+    <td><span class="badge {{ r.status }}">{{ r.status|replace('_', ' ') }}</span></td>
+    <td>{{ r.due_date }}</td>
+    <td class="num bad">{{ r.days_overdue }}</td>
+    <td class="num">{{ r.revision_rounds }}</td>
+    <td class="actions"><a href="{{ url_for('deliverables.show_deliverable', deliverable_id=r.deliverable_id) }}">Open</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% elif page > 1 %}
+<p class="muted">No overdue deliverables on this page.</p>
+{% else %}
+<p class="muted">No overdue deliverables.</p>
+{% endif %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('deliverables.overdue_report', page=page-1, brand_id=brand_id if brands else None) }}">Previous</a>{% endif %}
+  {% if has_next %}<a href="{{ url_for('deliverables.overdue_report', page=page+1, brand_id=brand_id if brands else None) }}">Next</a>{% endif %}
+</div>
+{% endblock %}
