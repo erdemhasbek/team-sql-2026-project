@@ -450,6 +450,32 @@ class DeliverablesFlaskTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"Paged item \d\d", collab)), 20)
         self.assertEqual(self.get_as(self.creator_id, "/deliverables?page=99999999999999999999").status_code, 200)
 
+    def test_deliverable_page_pages_metrics_and_revision_history(self):
+        approved = self.add_deliverable("approved", approved_days_ago=30)
+        for days_ago in range(25, 0, -1):                       # 25 daily snapshots, growing totals
+            self.add_snapshot(approved, days_ago, 1000 + (25 - days_ago) * 10)
+        rows = r"<td>\d{4}-\d\d-\d\d</td>\s*<td class=\"num\">"
+        page1 = self.html_as(self.creator_id, f"/deliverables/{approved}")
+        page2 = self.html_as(self.creator_id, f"/deliverables/{approved}?mpage=2")
+        self.assertEqual(len(re.findall(rows, page1)), 20)
+        self.assertEqual(len(re.findall(rows, page2)), 5)
+        self.assertLess(page1.index("1,240"), page1.index("1,050"))   # newest snapshot first
+        self.assertIn("25 snapshots", page1)
+        self.assertIn("mpage=2", page1)
+
+        returned = self.add_deliverable("revision_requested")
+        for i in range(23):
+            sql("""INSERT INTO revision_requests (deliverable_id, feedback, requested_at)
+                   VALUES (%s, %s, now() - make_interval(hours => %s))""", (returned, f"Feedback round {i + 1:02d}", 23 - i))
+        page1 = self.html_as(self.creator_id, f"/deliverables/{returned}")
+        page2 = self.html_as(self.creator_id, f"/deliverables/{returned}?rpage=2")
+        self.assertEqual(len(re.findall(r"<td>Feedback round \d\d</td>", page1)), 20)
+        self.assertEqual(len(re.findall(r"<td>Feedback round \d\d</td>", page2)), 3)
+        self.assertIn("<td>Feedback round 01</td>", page2)               # oldest round on the last page
+        # the creator always sees the latest request above the submit form, on every page
+        for html in (page1, page2):
+            self.assertIn("<strong>Requested change:</strong> Feedback round 23", html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

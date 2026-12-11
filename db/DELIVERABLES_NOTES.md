@@ -15,7 +15,7 @@ The schema is unchanged from Milestone 2 (all new rules are enforced in the SQL 
 | `templates/deliverables/*.html` | list, collaboration page, deliverable page, metric edit form, Q-06 and Q-07 reports |
 | `db/tests/deliverables_tests.sql` | 17 constraint tests (psql, rolled back) |
 | `db/tests/deliverables_crud_smoke.py` | 32 checks of every repository function on the seeded database (rolled back) |
-| `db/tests/test_deliverables_flask.py` | 21 Flask tests: access (NFR-02), forms (NFR-06), workflow, metrics, Q-06, Q-07, paging |
+| `db/tests/test_deliverables_flask.py` | 22 Flask tests: access (NFR-02), forms (NFR-06), workflow, metrics, Q-06, Q-07, paging |
 | `db/tests/deliverables_concurrency_test.py` | 12 checks: two requests on the same deliverable at the same moment |
 
 Integration with the shared skeleton: the blueprint is registered in `routes/__init__.py`; links were
@@ -32,7 +32,7 @@ Missing row → 404, someone else's row → 403, wrong role → 403, not logged 
 | `GET /deliverables?status=&page=` | brand, creator, admin | R: own deliverables (admin: all), 20 per page; brands see how many submissions wait for review |
 | `GET /collaborations/<id>/deliverables` | both parties, admin | R: deliverables of one collaboration with revision rounds and snapshot count |
 | `POST /collaborations/<id>/deliverables` | brand | C: `INSERT … SELECT` only for the owning brand, active collaboration, due date ≥ today |
-| `GET /deliverables/<id>` | both parties, admin | R: deliverable, revision history, metric snapshots |
+| `GET /deliverables/<id>?rpage=&mpage=` | both parties, admin | R: deliverable, revision history (newest first) and metric snapshots (newest first), each list 20 per page |
 | `POST /deliverables/<id>/edit` | brand | U: only while `pending`; new due date not in the past (an unchanged old date is kept) |
 | `POST /deliverables/<id>/delete` | brand | D: only while `pending` (never submitted) |
 | `POST /deliverables/<id>/submit` | creator | U: `pending`/`revision_requested` → `submitted`, content URL must be `http(s)://` |
@@ -72,6 +72,37 @@ was editing).
   overdue list and the date rules do not shift between 00:00 and 03:00.
 * NFR-06: invalid input is shown again with the user's values and a message next to each wrong
   field; every list has at most 20 rows per page.
+
+## Why `revision_requests` has only Create and Read
+
+`revision_requests` is the history of the brand's review rounds (Milestone 2, Table 12): one row is
+written in the same transaction that returns a submission (FR-12) and the rows are shown to both
+parties. They are deliberately never updated or deleted by a user:
+
+* editing or deleting a round would rewrite what the creator was actually asked to change, and the
+  round count is reported in Q-07 and on the collaboration page;
+* the rows are removed only together with their deliverable (`ON DELETE CASCADE`), and a deliverable
+  can only be deleted while it is pending, i.e. before any round could exist.
+
+A wrong request is corrected the normal way: the creator resubmits and the brand approves or asks
+again, which adds a new round.
+
+## Changes compared with Milestone 2 (for the “deviations” section of the final report)
+
+No table or column changed. The following rules and query details were added or changed in
+Milestone 3:
+
+1. **Q-06 benchmark.** Milestone 2 compared each creator with the plain average of the creators'
+   engagement rates. Q-06 now uses the campaign's own rate (total interactions / total views), the
+   value Q-05 also shows; the campaign is filtered before the latest snapshots are read, and the
+   result is paged. Reason and example: see “Complex queries” below.
+2. **Metric snapshots are running totals that never go down.** Milestone 2 defined them as cumulative
+   but did not enforce the order; now each value must be ≥ the previous snapshot and ≤ the next one,
+   under a row lock on the deliverable.
+3. **Metric snapshots are final after completion.** Correcting or deleting a snapshot is allowed while
+   the collaboration is active; after the brand completes it only newer snapshots can be added.
+4. **Due dates** of new or moved deliverables cannot lie in the past (Milestone 2 had no rule).
+5. **Content links** must be absolute `http(s)` URLs (security, stored XSS).
 
 ## Complex queries
 
@@ -130,7 +161,7 @@ Environment: Linux x86-64, Python 3.13, PostgreSQL 16.15, Flask 3.1, psycopg 3.3
 |---|---|
 | Constraint tests (`deliverables_tests.sql`) | 17 / 17 |
 | CRUD smoke checks | 32 / 32 |
-| Flask tests | 21 / 21 |
+| Flask tests | 22 / 22 |
 | Concurrency checks | 12 / 12 |
 | NFR-03 check of the whole repository (`nfr03_sql_parameters_check.py --live`) | passed |
 

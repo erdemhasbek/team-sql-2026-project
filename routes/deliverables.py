@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from db import get_db, page_number
+from db import MAX_PAGE, get_db, page_number
 from security import login_required, role_required
 
 
@@ -169,6 +169,14 @@ def to_deliverable(deliverable_id):
     return redirect(url_for("deliverables.show_deliverable", deliverable_id=deliverable_id))
 
 
+def named_page(name):
+    """A ?<name>= page number (1 if missing or invalid, at most MAX_PAGE), for pages with two lists."""
+    try:
+        return min(MAX_PAGE, max(1, int(request.args.get(name, 1))))
+    except (TypeError, ValueError):
+        return 1
+
+
 def pager(rows, page):
     total = rows[0]["total_rows"] if rows else 0
     return {"page": page, "total": total, "has_next": page * repo.PAGE_SIZE < total}
@@ -233,11 +241,18 @@ def create_deliverable(collaboration_id):
 # ── one deliverable ─────────────────────────────────────────────────────────────────────────────
 
 def render_deliverable(deliverable_id, forms=None, errors=None):
+    """The deliverable page. Its two lists are paged separately (NFR-06): ?rpage= for the revision
+    history, ?mpage= for the metric snapshots."""
     d, is_brand, is_creator = load_deliverable(deliverable_id)
     conn = get_db()
-    metrics = repo.list_metrics(conn, deliverable_id) if d["status"] == "approved" else []
+    rpage, mpage = named_page("rpage"), named_page("mpage")
+    revisions = repo.list_revisions(conn, deliverable_id, rpage)
+    latest = revisions if rpage == 1 else repo.list_revisions(conn, deliverable_id, 1)
+    metrics = repo.list_metrics(conn, deliverable_id, mpage) if d["status"] == "approved" else []
     return render_template("deliverables/detail.html", d=d, is_brand=is_brand, is_creator=is_creator,
-                           revisions=repo.list_revisions(conn, deliverable_id), metrics=metrics,
+                           revisions=revisions, latest_revision=latest[0] if latest else None,
+                           revision_pager=pager(revisions, rpage), metrics=metrics,
+                           metric_pager=pager(metrics, mpage),
                            today=repo.today(conn), forms=forms or {}, errors=errors or {})
 
 
