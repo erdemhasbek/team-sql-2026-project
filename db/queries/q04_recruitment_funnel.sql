@@ -1,6 +1,7 @@
 -- Q-04 · Recruitment funnel per campaign of one brand (owner: Erdem Hasbek)
 -- Requirements: FR-07 (brand reviews applications), FR-08 (brand sends invitations);
---               shown to the brand on its campaign list (GET /campaigns/funnel)
+--               shown to the brand as the recruitment funnel page (GET /brands/funnel);
+--               the parameterized version used by the app is Q04_SQL in routes/matching.py
 -- Tables: campaigns, applications, invitations
 -- Techniques: CTE (WITH) + UNION ALL that merges the two request tables into one stream,
 --             LEFT JOIN (campaigns without any request still appear), aggregate FILTER,
