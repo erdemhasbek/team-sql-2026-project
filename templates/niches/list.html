@@ -2,9 +2,19 @@
 {% block title %}Niches{% endblock %}
 {% block content %}
 <h1>Content niches</h1>
+{% set is_admin = g.user and g.user.role == 'admin' %}
+{% if is_admin %}
+<form method="post" action="{{ url_for('niches.create_niche') }}" class="filters">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>New niche
+    <input name="name" maxlength="60" required placeholder="e.g. photography">
+  </label>
+  <button type="submit">Add niche</button>
+</form>
+{% endif %}
 {% if rows %}
 <table>
-  <tr><th>Niche</th><th class="num">Active creators</th><th class="num">Open campaigns</th><th></th></tr>
+  <tr><th>Niche</th><th class="num">Active creators</th><th class="num">Open campaigns</th><th></th>{% if is_admin %}<th>Manage</th>{% endif %}</tr>
   {% for n in rows %}
   <tr>
     <td><strong>{{ n.name }}</strong></td>
@@ -18,6 +28,19 @@
         · <a href="{{ url_for('creator_campaigns.creator_search', niche_id=n.niche_id) }}">Creators</a>
       {% endif %}
     </td>
+    {% if is_admin %}
+    <td class="actions">
+      <form method="post" action="{{ url_for('niches.rename_niche', niche_id=n.niche_id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="name" value="{{ n.name }}" maxlength="60" required size="14" aria-label="New name for {{ n.name }}">
+        <button type="submit">Rename</button>
+      </form>
+      <form method="post" action="{{ url_for('niches.delete_niche', niche_id=n.niche_id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger" onclick="return confirm('Delete this niche? A niche used by creators or campaigns cannot be deleted.')">Delete</button>
+      </form>
+    </td>
+    {% endif %}
   </tr>
   {% endfor %}
 </table>

@@ -39,7 +39,8 @@ CREATE TABLE brands (
     FOREIGN KEY (brand_id, role) REFERENCES users (user_id, role) ON DELETE CASCADE
 );
 
--- Fixed reference list, loaded by the seed script. Not edited through the application.
+-- Reference list, loaded by the seed script. Admins can add, rename and delete niches in the
+-- application; a niche still used by creator_niches or campaigns cannot be deleted (RESTRICT).
 CREATE TABLE niches (
     niche_id  SERIAL PRIMARY KEY,
     name      VARCHAR(60) NOT NULL UNIQUE
