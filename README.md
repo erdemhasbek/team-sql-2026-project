@@ -3,9 +3,17 @@ BBF 302E Database Systems – Creator–Brand Collaboration Platform (Flask, Pos
 
 Python + Flask, PostgreSQL 16, psycopg 3. All database access is raw, parameterized SQL (no ORM, no SQLite).
 
+## Prerequisites
+
+Python 3.9 or newer with pip, PostgreSQL 16 (`psql` and `createdb` on the PATH, or pgAdmin), Git.
+
 ## Run it (Windows PowerShell)
 
 ```powershell
+# 0. Get the code
+git clone https://github.com/erdemhasbek/team-sql-2026-project.git
+cd team-sql-2026-project
+
 # 1. Create an empty database (or create "teamsql" in pgAdmin)
 createdb -U postgres teamsql
 
@@ -20,7 +28,7 @@ pip install -r requirements.txt
 #    python -c "import secrets; print(secrets.token_hex(32))"
 copy .env.example .env
 
-# 5. Load the sample data (about 28,000 rows; same data on every run).
+# 5. Load the sample data (28,952 rows; same data on every run).
 #    seed.py reads DATABASE_URL from the environment, not from .env:
 $env:DATABASE_URL = "postgresql://postgres:PASSWORD@localhost:5432/teamsql"
 python seed.py               # or: python seed.py --reset   to delete everything and reload
@@ -59,11 +67,17 @@ db/migrations/         updates for databases created with an older schema.sql
 
 Constraint tests run on any database created with `schema.sql`; Flask tests and NFR checks need a
 separate test database (its name must contain `test`) created with `schema.sql`, passed in
-`TEST_DATABASE_URL`.
+`TEST_DATABASE_URL`, for example:
+
+```powershell
+createdb -U postgres teamsql_test
+psql -U postgres -d teamsql_test -f schema.sql
+$env:TEST_DATABASE_URL = "postgresql://postgres:PASSWORD@localhost:5432/teamsql_test"
+```
 
 | Owner | Command |
 |---|---|
-| Derya Karadeniz | `psql -d teamsql -f users_brands_niches_tests.sql` |
+| Derya Karadeniz | `psql -d teamsql -f users_brands_niches_tests.sql` · `python db/tests/test_users_brands_niches_flask.py` |
 | Şükriye Ceren Örekli | `psql -d teamsql -f db/tests/creators_campaigns_tests.sql` · `python db/tests/test_creator_campaign_flask.py` |
 | Emir Selim İslam | `psql -d teamsql -f db/collaborations_payments_tests.sql` · `python db/tests/test_collaborations_payments_flask.py` · `python db/tests/payment_concurrency_test.py` (NFR-08) · `python db/tests/nfr03_sql_parameters_check.py --live` (NFR-03) |
 | Erdem Hasbek | `psql -d teamsql -f db/tests/applications_invitations_tests.sql` · `psql -d teamsql -f db/crud/applications_invitations_crud.sql` · `python db/tests/test_matching_flask.py` · `python db/tests/matching_concurrency_test.py` (NFR-05) |
