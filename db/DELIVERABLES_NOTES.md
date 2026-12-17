@@ -170,6 +170,29 @@ creator20@example.com): define with field errors → define → request revision
 refused → resubmit → approve → metric that goes down refused → Q-07 → Q-06; a creator opening Q-07
 and another brand opening the deliverable both get 403.
 
+## Results — 17 December 2026 (Milestone 4)
+
+Environment: macOS (arm64), Python 3.13, PostgreSQL 16.16, Flask 3.1, psycopg 3.3; a fresh database
+created with `schema.sql` and filled with `seed.py` (3,551 deliverables, 801 revision requests,
+8,443 metric snapshots). All suites pass again on the final `main`: constraint tests 17 / 17, CRUD
+smoke checks 32 / 32, Flask tests 22 / 22, concurrency checks 12 / 12, NFR-03 check (`--live`) passed.
+
+**Seed data fix (performance_metrics).** `seed.py` took the approval day of a deliverable from the UTC
+timestamp, but the app (and FR-14) uses the Istanbul date. For approvals between 21:00 and 24:00 UTC
+the first snapshot was one day before the approval day: 63 of 8,476 snapshots broke the rule
+"measured_on between the approval day and today". `seed.py` now moves such a first snapshot to the
+Istanbul approval day; when the next snapshot is already on that day, the later (higher) running
+totals are kept, so 33 snapshots merge and 8,443 remain. The random calls are unchanged: the other
+12 tables are identical row for row, and the latest snapshot of every deliverable (the one Q-05 and
+Q-06 read) has the same values, so the reports show the same numbers. Check on the seeded database:
+
+| Check | Violations |
+|---|---|
+| Snapshot lower than the previous snapshot | 0 |
+| Snapshot outside approval day … today | 0 (before the fix: 63) |
+| Snapshot of a deliverable that is not approved | 0 |
+| Revision round of a never-submitted deliverable | 0 |
+
 ## Merge history (PR #2)
 
 The SQL part of `feature/deliverables-flask-setup` (320bb52) was merged into `main` on 10 December.

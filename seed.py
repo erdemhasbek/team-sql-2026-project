@@ -21,6 +21,7 @@ import random
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import bcrypt
 import psycopg
@@ -28,6 +29,7 @@ from faker import Faker
 
 SEED = 42
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)   # fixed "today" so the data is reproducible
+APP_TZ = ZoneInfo("Europe/Istanbul")                         # the app's time zone (APP_TIMEZONE in app.py)
 TEST_PASSWORD = "Test1234!"
 
 NICHES = ["fitness", "food", "beauty", "gaming", "travel", "tech", "fashion", "music",
@@ -263,11 +265,24 @@ def build(scale: int, password_hash: str):
                     picks = sorted(rng.sample(range(days + 1), min(rng.randint(2, 8), days + 1)))
                     views = max(200, int(follower[c] * rng.uniform(0.02, 0.3)))
                     lr, cr, kr = rng.uniform(0.02, 0.10), rng.uniform(0.002, 0.01), rng.uniform(0.005, 0.03)
+                    # The app's approval day is the Istanbul date of approved_at (FR-14: measured_on lies
+                    # between that day and today). An approval between 21:00 and 24:00 UTC falls on the next
+                    # Istanbul day, so the first snapshot is moved to that day; if the next snapshot is already
+                    # there, the later (higher) running totals are kept. The random calls stay the same, so
+                    # every other table of the seed data is unchanged.
+                    first_day = appr.astimezone(APP_TZ).date()
+                    series = []
                     for off in picks:
                         views += int(views * rng.uniform(0.05, 0.4))
-                        day = d0 + timedelta(days=off)
-                        metrics.append((len(metrics) + 1, did, day, views, int(views * lr), int(views * cr),
-                                        int(views * kr), datetime.combine(day, time(18, 0), tzinfo=timezone.utc)))
+                        day = max(d0 + timedelta(days=off), first_day)
+                        snapshot = (day, views, int(views * lr), int(views * cr), int(views * kr))
+                        if series and series[-1][0] == day:
+                            series[-1] = snapshot
+                        else:
+                            series.append(snapshot)
+                    for day, v, lk, cm, ck in series:
+                        metrics.append((len(metrics) + 1, did, day, v, lk, cm, ck,
+                                        datetime.combine(day, time(18, 0), tzinfo=timezone.utc)))
 
         # payments: paid + pending (+ failed) never exceed the agreed fee (FR-13)
         horizon = ended or NOW
