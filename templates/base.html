@@ -30,6 +30,14 @@
     {% if has_endpoint('creator_campaigns.campaign_search') %}
       <a href="{{ url_for('creator_campaigns.campaign_search') }}">Campaigns</a>
     {% endif %}
+    {% if g.user and g.user.role == 'creator' and has_endpoint('matching.my_applications') %}
+      <a href="{{ url_for('matching.my_applications') }}">My applications</a>
+      <a href="{{ url_for('matching.my_invitations') }}">My invitations</a>
+    {% endif %}
+    {% if g.user and g.user.role == 'brand' and has_endpoint('matching.brand_invitations') %}
+      <a href="{{ url_for('matching.brand_invitations') }}">Invitations</a>
+      <a href="{{ url_for('matching.funnel') }}">Funnel</a>
+    {% endif %}
     {% if g.user and has_endpoint('collaborations.payment_history') %}
       <a href="{{ url_for('collaborations.payment_history') }}">{{ "My earnings" if g.user.role == 'creator' else "Payments" }}</a>
     {% endif %}
