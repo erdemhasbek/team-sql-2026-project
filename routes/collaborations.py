@@ -212,6 +212,11 @@ def show_collaboration(collaboration_id):
     return render_detail(collaboration_id)
 
 
+# complete() and cancel() lock the collaboration row before they look at its deliverables.
+LOCK_COLLABORATION_SQL = """SELECT collaboration_id FROM collaborations
+                            WHERE collaboration_id = %(id)s FOR UPDATE"""
+
+
 @bp.route("/collaborations/<int:collaboration_id>/complete", methods=["POST"])
 @role_required("brand")
 def complete(collaboration_id):
@@ -222,16 +227,20 @@ def complete(collaboration_id):
         abort(404)
     if owner["brand_id"] != g.user["user_id"]:
         abort(403)
-    row = query_one(
-        """UPDATE collaborations co
-           SET status = 'completed', ended_at = now()
-           WHERE co.collaboration_id = %(id)s
-             AND co.status = 'active'
-             AND EXISTS     (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id)
-             AND NOT EXISTS (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id
-                                                            AND d.status <> 'approved')
-           RETURNING co.collaboration_id""",
-        {"id": collaboration_id})
+    with transaction():
+        # Lock first, check in the next statement: a deliverable added or changed at the same moment is
+        # either seen here or waits for this transaction (see trg_guard_collaboration_end in schema.sql).
+        query_one(LOCK_COLLABORATION_SQL, {"id": collaboration_id})
+        row = query_one(
+            """UPDATE collaborations co
+               SET status = 'completed', ended_at = now()
+               WHERE co.collaboration_id = %(id)s
+                 AND co.status = 'active'
+                 AND EXISTS     (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id)
+                 AND NOT EXISTS (SELECT 1 FROM deliverables d WHERE d.collaboration_id = co.collaboration_id
+                                                                AND d.status <> 'approved')
+               RETURNING co.collaboration_id""",
+            {"id": collaboration_id})
     if row:
         flash("The collaboration is completed.", "success")
     else:
@@ -252,6 +261,7 @@ def cancel(collaboration_id):
         abort(403)
     try:
         with transaction():
+            query_one(LOCK_COLLABORATION_SQL, {"id": collaboration_id})      # see complete()
             row = query_one(
                 """UPDATE collaborations co
                    SET status = 'cancelled', ended_at = now()

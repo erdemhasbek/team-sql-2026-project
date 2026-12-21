@@ -5,8 +5,9 @@ collaboration, so two concurrent payment requests can never make paid plus pendi
 agreed fee; verified with a concurrent-request test."
 
 Part 1 runs two database transactions step by step:
-  1a  WITHOUT the row lock (control): both read the same sum before either inserts, so the fee is
-      exceeded. This shows that the race is real and the test can detect it.
+  1a  WITHOUT the application's row lock: both read the same sum before either inserts. Before Milestone 4
+      the fee was exceeded here (the race is real); now the guard trigger trg_guard_payment_cap of
+      schema.sql locks the collaboration itself and refuses the second insert.
   1b  WITH SELECT ... FOR UPDATE (what record_payment does): the second transaction waits for the
       first, then reads the new sum and refuses.
 Part 2 sends many simultaneous POST /collaborations/<id>/payments requests through the Flask app.
@@ -94,6 +95,7 @@ class Fixture:
 
     def clean(self):
         with connect(autocommit=True) as conn:
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute("""DELETE FROM payments p USING collaborations co
                             WHERE p.collaboration_id = co.collaboration_id AND co.campaign_id = %s""",
                          (self.campaign_id,))
@@ -111,20 +113,28 @@ SUM_SQL = """SELECT COALESCE(SUM(amount), 0) AS used FROM payments
 
 
 def part1_without_lock(fx):
-    """Control: check-then-insert with no lock. Both transactions read 700, both insert 300."""
+    """Check-then-insert with no lock in the application. Both read 700, both try to insert 300;
+    the guard trigger refuses the second insert. Returns (paid + pending, outcomes)."""
     collaboration_id = fx.new_collaboration(pending=Decimal("700"))
     a, b = connect(), connect()
+    outcomes = []
     try:
         used_a = a.execute(SUM_SQL, (collaboration_id,)).fetchone()["used"]       # A reads 700
         used_b = b.execute(SUM_SQL, (collaboration_id,)).fetchone()["used"]       # B reads 700 too
         for conn, used in ((a, used_a), (b, used_b)):
             if used + Decimal("300") <= FEE:                                      # both checks pass
-                conn.execute("INSERT INTO payments (collaboration_id, amount) VALUES (%s, 300)", (collaboration_id,))
-            conn.commit()
+                try:
+                    conn.execute("INSERT INTO payments (collaboration_id, amount) VALUES (%s, 300)",
+                                 (collaboration_id,))
+                    conn.commit()
+                    outcomes.append("inserted")
+                except psycopg.errors.RaiseException:
+                    conn.rollback()
+                    outcomes.append("refused by the trigger")
     finally:
         a.close()
         b.close()
-    return fx.used(collaboration_id)
+    return fx.used(collaboration_id), outcomes
 
 
 def part1_with_lock(fx):
@@ -199,9 +209,10 @@ def main():
     ok = True
     try:
         print("NFR-08 payment concurrency test  (agreed fee 1000.00)\n")
-        total = part1_without_lock(fx)
-        print(f"1a  without the row lock (control): two transactions both read 700.00 and both insert 300.00")
-        print(f"    -> paid + pending = {total}  {'EXCEEDS the fee: the race is real' if total > FEE else 'not exceeded'}")
+        total, outcomes = part1_without_lock(fx)
+        print("1a  without the application's row lock: both transactions read 700.00 and both try to insert 300.00")
+        print(f"    A {outcomes[0]}, B {outcomes[1]} -> paid + pending = {total}  {'OK' if total <= FEE else 'EXCEEDED'}")
+        ok &= total <= FEE and outcomes == ["inserted", "refused by the trigger"]
         total, blocked, result = part1_with_lock(fx)
         print("1b  with SELECT ... FOR UPDATE (as in record_payment):")
         print(f"    second transaction blocked while the first held the lock: {blocked}")

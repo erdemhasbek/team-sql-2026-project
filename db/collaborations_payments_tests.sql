@@ -1,5 +1,6 @@
 -- Constraint tests for the tables collaborations and payments (owner: Emir Selim İslam).
--- 31 tests; tests 29-31 cover the Milestone 3 trigger rule (db/migrations/2026-12-10_payments_trigger.sql).
+-- 36 tests; 27-29 cover the Milestone 3 trigger rule (db/migrations/2026-12-10_payments_trigger.sql),
+-- 30-33 and 36 the Milestone 4 guard triggers of schema.sql.
 -- Prerequisite: schema.sql has been run (works with or without the seed data).
 -- Run the whole file in pgAdmin (F5) or psql; the last statement shows the result table.
 --
@@ -141,12 +142,6 @@ BEGIN
     k := k + 1; lbl[k] := 'Delete the application a collaboration came from'; exps[k] := 'REJECT';
     res[k] := pg_temp.try(format('DELETE FROM applications WHERE application_id = %s', app));
 
-    k := k + 1; lbl[k] := 'Cancel the collaboration (status + ended_at)'; exps[k] := 'ACCEPT';
-    res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''cancelled'', ended_at = now() WHERE collaboration_id = %s', co));
-
-    k := k + 1; lbl[k] := 'Cancelled back to active while ended_at is set'; exps[k] := 'REJECT';
-    res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''active'' WHERE collaboration_id = %s', co));
-
     -- Milestone 3: amount and collaboration of a pending payment are fixed (trigger)
     INSERT INTO payments (collaboration_id, amount) VALUES (co, 100) RETURNING payment_id INTO p_fail;
     k := k + 1; lbl[k] := 'Change the amount of a pending payment (trigger)'; exps[k] := 'REJECT';
@@ -160,6 +155,30 @@ BEGIN
 
     k := k + 1; lbl[k] := 'Change only the note of a pending payment'; exps[k] := 'ACCEPT';
     res[k] := pg_temp.try(format('UPDATE payments SET note = ''corrected note'' WHERE payment_id = %s', p_fail));
+
+    -- Milestone 4: guard triggers (the same rules the application checks first)
+    k := k + 1; lbl[k] := 'Payment of 900 when 300 paid + 100 pending of 1000 (guard)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('INSERT INTO payments (collaboration_id, amount) VALUES (%s, 900)', co));
+
+    k := k + 1; lbl[k] := 'Change the agreed fee of a collaboration (guard)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('UPDATE collaborations SET agreed_fee = 5 WHERE collaboration_id = %s', co));
+
+    SET CONSTRAINTS ALL IMMEDIATE;              -- run the commit-time guards after each statement
+    k := k + 1; lbl[k] := 'Complete a collaboration without deliverables (guard)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''completed'', ended_at = now() WHERE collaboration_id = %s', co2));
+
+    k := k + 1; lbl[k] := 'Cancel while a payment is still pending (guard)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''cancelled'', ended_at = now() WHERE collaboration_id = %s', co));
+
+    UPDATE payments SET status = 'failed' WHERE payment_id = p_fail;     -- as the cancel route does
+    k := k + 1; lbl[k] := 'Cancel the collaboration (status + ended_at)'; exps[k] := 'ACCEPT';
+    res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''cancelled'', ended_at = now() WHERE collaboration_id = %s', co));
+
+    k := k + 1; lbl[k] := 'Cancelled back to active while ended_at is set'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('UPDATE collaborations SET status = ''active'' WHERE collaboration_id = %s', co));
+
+    k := k + 1; lbl[k] := 'New pending payment on the cancelled collaboration (guard)'; exps[k] := 'REJECT';
+    res[k] := pg_temp.try(format('INSERT INTO payments (collaboration_id, amount) VALUES (%s, 1)', co));
 
     RAISE EXCEPTION 'rollback the test data';
   EXCEPTION WHEN raise_exception THEN

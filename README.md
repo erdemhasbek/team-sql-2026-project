@@ -40,8 +40,8 @@ python app.py
 Test accounts (password `Test1234!`): `admin1@teamsql.com` … `admin5@teamsql.com`,
 `brand1@example.com` …, `creator1@example.com` …
 
-A database created before 10 December 2026 needs one update for the payments trigger:
-`psql -U postgres -d teamsql -f db/migrations/2026-12-10_payments_trigger.sql`.
+A database created before 21 December 2026 has no guard triggers yet: run `schema.sql` again (it drops
+and recreates every table) and then `python seed.py`.
 
 Set `FLASK_DEBUG=1` in `.env` only on your own machine; the demo runs with debug off.
 
@@ -82,6 +82,10 @@ $env:TEST_DATABASE_URL = "postgresql://postgres:PASSWORD@localhost:5432/teamsql_
 | Emir Selim İslam | `psql -d teamsql -f db/collaborations_payments_tests.sql` · `python db/tests/test_collaborations_payments_flask.py` · `python db/tests/payment_concurrency_test.py` (NFR-08) · `python db/tests/nfr03_sql_parameters_check.py --live` (NFR-03) |
 | Erdem Hasbek | `psql -d teamsql -f db/tests/applications_invitations_tests.sql` · `psql -d teamsql -f db/crud/applications_invitations_crud.sql` · `python db/tests/test_matching_flask.py` · `python db/tests/matching_concurrency_test.py` (NFR-05) |
 | Alperen Sağlam | `psql -d teamsql -f db/tests/deliverables_tests.sql` · `python db/tests/deliverables_crud_smoke.py` (seeded DB, `DATABASE_URL`) · `python db/tests/test_deliverables_flask.py` · `python db/tests/deliverables_concurrency_test.py` |
+| Whole database | `python db/tests/database_guards_audit.py` (seeded DB, `DATABASE_URL`: every rule attacked with direct SQL, rolled back) · `python db/tests/guard_race_test.py` (a seeded database whose name contains `test`, in `TEST_DATABASE_URL`: two users acting at the same moment) |
+
+The test clean-up uses `SET session_replication_role = replica` (skips the guard triggers while deleting
+test rows), so the test databases need a superuser such as `postgres`.
 
 ## Ownership
 

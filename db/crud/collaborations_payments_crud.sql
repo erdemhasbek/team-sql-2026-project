@@ -14,7 +14,8 @@
 BEGIN;
 
 -- 0. Pick a demo case from the seed data: a creator who has BOTH a pending application and a
---    pending invitation for the same open campaign (no collaboration yet).
+--    pending invitation for the same open campaign (no collaboration yet) and whose fee still fits
+--    into the campaign budget (the budget guard of schema.sql refuses anything else).
 CREATE TEMP TABLE demo AS
 SELECT a.application_id, i.invitation_id, a.campaign_id, a.creator_id, a.proposed_fee,
        c.brand_id, NULL::int AS collaboration_id
@@ -24,6 +25,8 @@ JOIN campaigns c   USING (campaign_id)
 WHERE a.status = 'pending' AND i.status = 'pending' AND c.status = 'open'
   AND NOT EXISTS (SELECT 1 FROM collaborations x
                   WHERE x.campaign_id = a.campaign_id AND x.creator_id = a.creator_id)
+  AND a.proposed_fee <= c.budget - (SELECT COALESCE(SUM(x.agreed_fee), 0) FROM collaborations x
+                                    WHERE x.campaign_id = c.campaign_id AND x.status <> 'cancelled')
 ORDER BY a.application_id
 LIMIT 1;
 SELECT * FROM demo;

@@ -64,6 +64,7 @@ class CollaborationsPaymentsFlaskTests(unittest.TestCase):
 
     def tearDown(self):
         with psycopg.connect(TEST_DATABASE_URL) as conn:          # one transaction
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute("ALTER TABLE payments DISABLE TRIGGER trg_protect_final_payments")
             conn.execute("""DELETE FROM payments p USING collaborations co
                             WHERE p.collaboration_id = co.collaboration_id AND co.campaign_id = ANY(%s)""",
@@ -349,11 +350,13 @@ class CollaborationsPaymentsFlaskTests(unittest.TestCase):
         self.assertIn("<td class=\"num\">7000.00</td>", first)          # total budget 5000 + 20 x 100
         self.assertIn("<td class=\"num\">7000.00</td>", second)
 
-    def test_over_budget_campaign_is_marked(self):
-        small = self.create_campaign(self.brand_id, budget=500, title="Over budget campaign")
-        self.create_collaboration(small, self.other_creator_id, fee=800)
+    def test_campaign_budget_is_never_overcommitted(self):
+        small = self.create_campaign(self.brand_id, budget=500, title="Small budget campaign")
+        self.create_collaboration(small, self.other_creator_id, fee=300)
+        with self.assertRaises(psycopg.errors.RaiseException):        # trg_guard_collaboration: 300 + 300 > 500
+            self.create_collaboration(small, self.creator_id, fee=300)
         html = self.get_as(self.brand_id, "/reports/campaigns").get_data(as_text=True)
-        self.assertIn('<td class="num bad">-300.00</td>', html)
+        self.assertIn('<td class="num ">200.00</td>', html)              # uncommitted budget of the campaign
 
     # ── helpers for the matching routes (FR-07 / FR-09, NFR-05) ──────────────────────────────
     def test_create_from_application_and_double_accept_rolls_back(self):

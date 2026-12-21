@@ -3,8 +3,9 @@
 -- Creates all 13 tables on an empty PostgreSQL database (NFR-07).
 -- Run: psql -d <db> -f schema.sql
 --
--- Rules that span several rows or tables (state transitions, payment cap, etc.)
--- are enforced by the application inside transactions; see the design document.
+-- Rules that span several rows or tables (state transitions, payment cap, budget cap, etc.)
+-- are checked by the application inside transactions (with row locks) and, since Milestone 4,
+-- again by the guard triggers of each section, so SQL that bypasses the application is refused too.
 
 BEGIN;
 
@@ -223,6 +224,113 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_protect_final_payments
     BEFORE UPDATE OR DELETE ON payments
     FOR EACH ROW EXECUTE FUNCTION protect_final_payments();
+
+-- Database guards (Milestone 4) for collaborations and payments.
+--   INSERT collaboration: the source request is accepted, the agreed fee is its fee, and the committed
+--           fees of the campaign stay within its budget (the campaign row is locked FOR UPDATE).
+--   UPDATE collaboration: only status and ended_at change, and only while the collaboration is active.
+CREATE OR REPLACE FUNCTION guard_collaboration() RETURNS trigger AS $$
+DECLARE
+    src_status TEXT;
+    src_fee    NUMERIC;
+    budget     NUMERIC;
+    committed  NUMERIC;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF (NEW.campaign_id, NEW.creator_id, NEW.agreed_fee, NEW.created_at)
+               IS DISTINCT FROM (OLD.campaign_id, OLD.creator_id, OLD.agreed_fee, OLD.created_at)
+           OR NEW.application_id IS DISTINCT FROM OLD.application_id
+           OR NEW.invitation_id IS DISTINCT FROM OLD.invitation_id THEN
+            RAISE EXCEPTION 'collaboration %: only status and ended_at can change', OLD.collaboration_id;
+        END IF;
+        IF OLD.status <> 'active' THEN
+            RAISE EXCEPTION 'collaboration % is % and cannot be changed', OLD.collaboration_id, OLD.status;
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.application_id IS NOT NULL THEN
+        SELECT status, proposed_fee INTO src_status, src_fee FROM applications WHERE application_id = NEW.application_id;
+    ELSE
+        SELECT status, offered_fee INTO src_status, src_fee FROM invitations WHERE invitation_id = NEW.invitation_id;
+    END IF;
+    IF src_status IS DISTINCT FROM 'accepted' THEN
+        RAISE EXCEPTION 'a collaboration needs an accepted application or invitation';
+    END IF;
+    IF NEW.agreed_fee <> src_fee THEN
+        RAISE EXCEPTION 'agreed fee % differs from the accepted fee %', NEW.agreed_fee, src_fee;
+    END IF;
+    IF NEW.status <> 'cancelled' THEN
+        SELECT c.budget INTO budget FROM campaigns c WHERE c.campaign_id = NEW.campaign_id FOR UPDATE;
+        SELECT COALESCE(SUM(agreed_fee), 0) INTO committed
+        FROM collaborations WHERE campaign_id = NEW.campaign_id AND status <> 'cancelled';
+        IF committed + NEW.agreed_fee > budget THEN
+            RAISE EXCEPTION 'campaign %: committed % + fee % would exceed the budget %',
+                NEW.campaign_id, committed, NEW.agreed_fee, budget;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_collaboration BEFORE INSERT OR UPDATE ON collaborations
+    FOR EACH ROW EXECUTE FUNCTION guard_collaboration();
+
+-- FR-10 at COMMIT: a completed collaboration has deliverables and all are approved; a cancelled one has
+-- no approved deliverable and no pending payment. The deliverables side has the matching check
+-- (guard_deliverable_collaboration).
+CREATE OR REPLACE FUNCTION guard_collaboration_end() RETURNS trigger AS $$
+DECLARE
+    st TEXT;
+BEGIN
+    SELECT status INTO st FROM collaborations WHERE collaboration_id = NEW.collaboration_id;
+    IF st = 'completed' AND (NOT EXISTS (SELECT 1 FROM deliverables WHERE collaboration_id = NEW.collaboration_id)
+                             OR EXISTS (SELECT 1 FROM deliverables WHERE collaboration_id = NEW.collaboration_id
+                                                                     AND status <> 'approved')) THEN
+        RAISE EXCEPTION 'collaboration %: completed only when it has deliverables and all are approved',
+            NEW.collaboration_id;
+    END IF;
+    IF st = 'cancelled' AND EXISTS (SELECT 1 FROM deliverables WHERE collaboration_id = NEW.collaboration_id
+                                                                 AND status = 'approved') THEN
+        RAISE EXCEPTION 'collaboration %: cannot be cancelled after a deliverable was approved', NEW.collaboration_id;
+    END IF;
+    IF st = 'cancelled' AND EXISTS (SELECT 1 FROM payments WHERE collaboration_id = NEW.collaboration_id
+                                                             AND status = 'pending') THEN
+        RAISE EXCEPTION 'collaboration %: a cancelled collaboration keeps no pending payment', NEW.collaboration_id;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER trg_guard_collaboration_end
+    AFTER INSERT OR UPDATE OF status ON collaborations DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (NEW.status <> 'active') EXECUTE FUNCTION guard_collaboration_end();
+
+-- New payments: paid + pending never exceed the agreed fee, and no pending payment on a cancelled
+-- collaboration (FR-13, NFR-08). The collaboration row is locked, so two inserts run one after the other.
+CREATE OR REPLACE FUNCTION guard_payment_cap() RETURNS trigger AS $$
+DECLARE
+    co   RECORD;
+    used NUMERIC;
+BEGIN
+    SELECT agreed_fee, status INTO co FROM collaborations
+    WHERE collaboration_id = NEW.collaboration_id FOR UPDATE;
+    IF NEW.status = 'pending' AND co.status = 'cancelled' THEN
+        RAISE EXCEPTION 'collaboration % is cancelled: no new pending payment', NEW.collaboration_id;
+    END IF;
+    IF NEW.status IN ('paid', 'pending') THEN
+        SELECT COALESCE(SUM(amount), 0) INTO used FROM payments
+        WHERE collaboration_id = NEW.collaboration_id AND status IN ('paid', 'pending');
+        IF used + NEW.amount > co.agreed_fee THEN
+            RAISE EXCEPTION 'collaboration %: paid + pending % + % would exceed the agreed fee %',
+                NEW.collaboration_id, used, NEW.amount, co.agreed_fee;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_payment_cap BEFORE INSERT ON payments
+    FOR EACH ROW EXECUTE FUNCTION guard_payment_cap();
 
 -- ── Deliverables and results ───────────────────────────── Alperen Sağlam
 -- Transitions: pending -> submitted -> approved | revision_requested;

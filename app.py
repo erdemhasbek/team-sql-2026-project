@@ -12,7 +12,7 @@ import os
 
 import psycopg
 from flask import Flask, render_template
-from werkzeug.exceptions import HTTPException, InternalServerError, ServiceUnavailable
+from werkzeug.exceptions import Conflict, HTTPException, InternalServerError, ServiceUnavailable
 
 import db
 import security
@@ -60,6 +60,14 @@ def register_error_pages(app: Flask) -> None:
         app.logger.exception("Database connection failed")
         error = ServiceUnavailable("The database is not reachable right now. Please try again in a moment.")
         return render_template("error.html", error=error), 503
+
+    @app.errorhandler(psycopg.errors.RaiseException)
+    def database_rule(err):
+        # A guard trigger of schema.sql refused the change; the routes check the same rules first, so this
+        # happens when two users change the same records at the same moment. The transaction was rolled back.
+        message = (err.diag.message_primary or "a database rule refused this change").rstrip(".")
+        error = Conflict(f"Not saved: {message}. Nothing was changed; reload the page to see the current state.")
+        return render_template("error.html", error=error), 409
 
     @app.errorhandler(psycopg.Error)
     def database_error(err):
