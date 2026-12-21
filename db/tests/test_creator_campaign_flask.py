@@ -53,7 +53,7 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
 
     def tearDown(self):
         with psycopg.connect(TEST_DATABASE_URL, row_factory=dict_row) as conn:
-            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
+            conn.execute("SET LOCAL session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute(
                 """DELETE FROM payments p
                    USING collaborations co
@@ -74,8 +74,8 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
                 (self.campaign_ids, self.creator_ids),
             )
             conn.execute("DELETE FROM campaigns WHERE campaign_id = ANY(%s)", (self.campaign_ids,))
-            conn.execute("DELETE FROM creator_niches WHERE creator_id = ANY(%s)", (self.creator_ids,))
-            conn.execute("DELETE FROM creators WHERE creator_id = ANY(%s)", (self.creator_ids,))
+            conn.execute("DELETE FROM creator_niches WHERE creator_id = ANY(%s)", (self.user_ids,))
+            conn.execute("DELETE FROM creators WHERE creator_id = ANY(%s)", (self.user_ids,))
             conn.execute("DELETE FROM brands WHERE brand_id = ANY(%s)", (self.brand_ids,))
             conn.execute("DELETE FROM users WHERE user_id = ANY(%s)", (self.user_ids,))
             conn.execute("DELETE FROM niches WHERE niche_id = ANY(%s)", (self.niche_ids,))
