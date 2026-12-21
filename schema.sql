@@ -80,6 +80,44 @@ CREATE TABLE campaigns (
     CHECK (end_date >= start_date)
 );
 
+-- Database guards (Milestone 4): the application checks these rules first and shows a message;
+-- the triggers make PostgreSQL refuse the same changes when SQL bypasses the application.
+-- A campaign's budget never falls below the agreed fees already committed in it. The row lock of
+-- the UPDATE makes a concurrent acceptance (which locks the campaign row too) wait.
+CREATE OR REPLACE FUNCTION guard_campaign_budget() RETURNS trigger AS $$
+DECLARE
+    committed NUMERIC;
+BEGIN
+    SELECT COALESCE(SUM(agreed_fee), 0) INTO committed
+    FROM collaborations WHERE campaign_id = NEW.campaign_id AND status <> 'cancelled';
+    IF NEW.budget < committed THEN
+        RAISE EXCEPTION 'campaign %: budget % is below the committed fees %', NEW.campaign_id, NEW.budget, committed;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_campaign_budget
+    BEFORE UPDATE OF budget ON campaigns
+    FOR EACH ROW WHEN (NEW.budget < OLD.budget) EXECUTE FUNCTION guard_campaign_budget();
+
+-- A closed campaign keeps no pending application or invitation (FR-04). Checked at COMMIT, so the
+-- application may close the campaign and cancel its requests in either order in one transaction.
+CREATE OR REPLACE FUNCTION guard_closed_campaign() RETURNS trigger AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM campaigns WHERE campaign_id = NEW.campaign_id AND status = 'closed')
+       AND (EXISTS (SELECT 1 FROM applications WHERE campaign_id = NEW.campaign_id AND status = 'pending')
+            OR EXISTS (SELECT 1 FROM invitations WHERE campaign_id = NEW.campaign_id AND status = 'pending')) THEN
+        RAISE EXCEPTION 'campaign % is closed but still has pending requests', NEW.campaign_id;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER trg_guard_closed_campaign
+    AFTER UPDATE OF status ON campaigns DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (NEW.status = 'closed') EXECUTE FUNCTION guard_closed_campaign();
+
 -- ── Matching ───────────────────────────────────────────── Erdem Hasbek
 -- Transitions: pending -> accepted | rejected | withdrawn | cancelled. All non-pending states are final.
 -- resolved_at = moment the request left 'pending', whatever the outcome.

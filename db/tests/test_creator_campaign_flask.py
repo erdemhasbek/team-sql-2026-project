@@ -53,6 +53,7 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
 
     def tearDown(self):
         with psycopg.connect(TEST_DATABASE_URL, row_factory=dict_row) as conn:
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute(
                 """DELETE FROM payments p
                    USING collaborations co
@@ -147,19 +148,19 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
         self.campaign_ids.append(campaign_id)
         return campaign_id
 
-    def create_application(self, campaign_id, creator_id, status="pending"):
+    def create_application(self, campaign_id, creator_id, status="pending", fee=100):
         with psycopg.connect(TEST_DATABASE_URL, row_factory=dict_row) as conn:
             if status == "pending":
                 return conn.execute(
                     """INSERT INTO applications(campaign_id, creator_id, proposed_fee)
-                       VALUES (%s, %s, 100) RETURNING application_id""",
-                    (campaign_id, creator_id),
+                       VALUES (%s, %s, %s) RETURNING application_id""",
+                    (campaign_id, creator_id, fee),
                 ).fetchone()["application_id"]
             return conn.execute(
                 """INSERT INTO applications
                    (campaign_id, creator_id, proposed_fee, status, resolved_at)
-                   VALUES (%s, %s, 100, %s, now()) RETURNING application_id""",
-                (campaign_id, creator_id, status),
+                   VALUES (%s, %s, %s, %s, now()) RETURNING application_id""",
+                (campaign_id, creator_id, fee, status),
             ).fetchone()["application_id"]
 
     def create_invitation(self, campaign_id, creator_id):
@@ -170,13 +171,13 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
                 (campaign_id, creator_id),
             ).fetchone()["invitation_id"]
 
-    def create_collaboration(self, campaign_id, creator_id):
-        application_id = self.create_application(campaign_id, creator_id, status="accepted")
+    def create_collaboration(self, campaign_id, creator_id, fee=100):
+        application_id = self.create_application(campaign_id, creator_id, status="accepted", fee=fee)
         with psycopg.connect(TEST_DATABASE_URL, row_factory=dict_row) as conn:
             return conn.execute(
                 """INSERT INTO collaborations(campaign_id, creator_id, application_id, agreed_fee)
-                   VALUES (%s, %s, %s, 100) RETURNING collaboration_id""",
-                (campaign_id, creator_id, application_id),
+                   VALUES (%s, %s, %s, %s) RETURNING collaboration_id""",
+                (campaign_id, creator_id, application_id, fee),
             ).fetchone()["collaboration_id"]
 
     def query_one(self, sql, params=None):
@@ -555,12 +556,7 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
         self.assertIn(b'<td class="num">2</td>', response.data)
 
     def test_campaign_budget_cannot_be_lower_than_commitments_but_can_equal(self):
-        self.create_collaboration(self.campaign_id, self.creator_id)
-        with psycopg.connect(TEST_DATABASE_URL) as conn:
-            conn.execute(
-                "UPDATE collaborations SET agreed_fee=1500 WHERE campaign_id=%s",
-                (self.campaign_id,),
-            )
+        self.create_collaboration(self.campaign_id, self.creator_id, fee=1500)
 
         response = self.post_as(
             self.brand_id,
@@ -590,11 +586,11 @@ class CreatorCampaignFlaskTests(unittest.TestCase):
         )
 
     def test_cancelled_collaboration_is_excluded_from_budget_commitments(self):
-        collaboration_id = self.create_collaboration(self.campaign_id, self.creator_id)
+        collaboration_id = self.create_collaboration(self.campaign_id, self.creator_id, fee=1500)
         with psycopg.connect(TEST_DATABASE_URL) as conn:
             conn.execute(
                 """UPDATE collaborations
-                   SET agreed_fee=1500, status='cancelled', ended_at=now()
+                   SET status='cancelled', ended_at=now()
                    WHERE collaboration_id=%s""",
                 (collaboration_id,),
             )
