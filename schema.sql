@@ -432,6 +432,133 @@ CREATE TABLE performance_metrics (
     UNIQUE (deliverable_id, measured_on)
 );
 
+-- Database guards (Milestone 4) for deliverables, revision requests and performance metrics.
+--   UPDATE deliverable: collaboration never changes; approved is final; status changes only along
+--           pending -> submitted -> approved | revision_requested -> submitted (FR-11, FR-12).
+--   DELETE deliverable: only while pending (FR-11).
+CREATE OR REPLACE FUNCTION guard_deliverable() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.status <> 'pending' THEN
+            RAISE EXCEPTION 'deliverable % was already submitted and cannot be deleted', OLD.deliverable_id;
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF NEW.collaboration_id <> OLD.collaboration_id THEN
+        RAISE EXCEPTION 'deliverable %: the collaboration cannot change', OLD.deliverable_id;
+    END IF;
+    IF OLD.status = 'approved' THEN
+        RAISE EXCEPTION 'deliverable % is approved and cannot be changed', OLD.deliverable_id;
+    END IF;
+    IF NEW.status <> OLD.status
+       AND NEW.status IN ('pending', 'submitted', 'revision_requested', 'approved')    -- others: CHECK refuses
+       AND (OLD.status, NEW.status) NOT IN
+           (('pending', 'submitted'), ('submitted', 'approved'), ('submitted', 'revision_requested'),
+            ('revision_requested', 'submitted')) THEN
+        RAISE EXCEPTION 'deliverable %: % -> % is not allowed', OLD.deliverable_id, OLD.status, NEW.status;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_deliverable BEFORE UPDATE OR DELETE ON deliverables
+    FOR EACH ROW EXECUTE FUNCTION guard_deliverable();
+
+-- FR-10 from the deliverable side, at COMMIT: no non-approved deliverable in a completed collaboration and
+-- no approved one in a cancelled collaboration. FOR SHARE waits for a running complete/cancel, so the two
+-- users acting at the same moment cannot both succeed.
+CREATE OR REPLACE FUNCTION guard_deliverable_collaboration() RETURNS trigger AS $$
+DECLARE
+    co_status TEXT;
+    d_status  TEXT;
+BEGIN
+    SELECT status INTO d_status FROM deliverables WHERE deliverable_id = NEW.deliverable_id;
+    IF NOT FOUND THEN
+        RETURN NULL;                                   -- deleted later in the same transaction
+    END IF;
+    SELECT status INTO co_status FROM collaborations WHERE collaboration_id = NEW.collaboration_id FOR SHARE;
+    IF co_status = 'completed' AND d_status <> 'approved' THEN
+        RAISE EXCEPTION 'collaboration % is completed: deliverable % must be approved',
+            NEW.collaboration_id, NEW.deliverable_id;
+    END IF;
+    IF co_status = 'cancelled' AND d_status = 'approved' THEN
+        RAISE EXCEPTION 'collaboration % is cancelled: deliverable % cannot be approved',
+            NEW.collaboration_id, NEW.deliverable_id;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER trg_guard_deliverable_collaboration
+    AFTER INSERT OR UPDATE OF status ON deliverables DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION guard_deliverable_collaboration();
+
+-- A revision round belongs to a deliverable that was submitted at least once and is not newer than its
+-- approval (FR-12): an approved deliverable gets no new round.
+CREATE OR REPLACE FUNCTION guard_revision_request() RETURNS trigger AS $$
+DECLARE
+    d RECORD;
+BEGIN
+    SELECT status, approved_at INTO d FROM deliverables WHERE deliverable_id = NEW.deliverable_id;
+    IF d.status = 'pending' THEN
+        RAISE EXCEPTION 'deliverable % was never submitted: no revision round', NEW.deliverable_id;
+    END IF;
+    IF d.status = 'approved' AND NEW.requested_at > d.approved_at THEN
+        RAISE EXCEPTION 'deliverable % is approved: no new revision round', NEW.deliverable_id;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_revision_request BEFORE INSERT ON revision_requests
+    FOR EACH ROW EXECUTE FUNCTION guard_revision_request();
+
+-- Snapshots (FR-14): only for approved deliverables; cumulative values never go down from one day to the
+-- next; once the collaboration is completed, recorded snapshots are final (only newer ones may be added).
+-- The deliverable row is locked, so snapshots of one deliverable are written one after the other.
+CREATE OR REPLACE FUNCTION guard_metric() RETURNS trigger AS $$
+DECLARE
+    did  INTEGER := CASE WHEN TG_OP = 'DELETE' THEN OLD.deliverable_id ELSE NEW.deliverable_id END;
+    d    RECORD;
+    prev RECORD;
+    nxt  RECORD;
+BEGIN
+    SELECT dl.status, co.status AS co_status INTO d
+    FROM deliverables dl JOIN collaborations co ON co.collaboration_id = dl.collaboration_id
+    WHERE dl.deliverable_id = did
+    FOR NO KEY UPDATE OF dl;
+    IF TG_OP IN ('UPDATE', 'DELETE') AND d.co_status = 'completed' THEN
+        RAISE EXCEPTION 'snapshots of a completed collaboration are final; add a newer one instead';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    IF d.status <> 'approved' THEN
+        RAISE EXCEPTION 'deliverable % is not approved: no performance metrics', NEW.deliverable_id;
+    END IF;
+    SELECT views, likes, comments, clicks INTO prev FROM performance_metrics
+    WHERE deliverable_id = NEW.deliverable_id AND measured_on < NEW.measured_on
+      AND performance_metric_id <> NEW.performance_metric_id
+    ORDER BY measured_on DESC LIMIT 1;
+    IF FOUND AND (NEW.views < prev.views OR NEW.likes < prev.likes
+                  OR NEW.comments < prev.comments OR NEW.clicks < prev.clicks) THEN
+        RAISE EXCEPTION 'cumulative values cannot be lower than on an earlier day';
+    END IF;
+    SELECT views, likes, comments, clicks INTO nxt FROM performance_metrics
+    WHERE deliverable_id = NEW.deliverable_id AND measured_on > NEW.measured_on
+      AND performance_metric_id <> NEW.performance_metric_id
+    ORDER BY measured_on LIMIT 1;
+    IF FOUND AND (NEW.views > nxt.views OR NEW.likes > nxt.likes
+                  OR NEW.comments > nxt.comments OR NEW.clicks > nxt.clicks) THEN
+        RAISE EXCEPTION 'cumulative values cannot be higher than on a later day';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_metric BEFORE INSERT OR UPDATE OR DELETE ON performance_metrics
+    FOR EACH ROW EXECUTE FUNCTION guard_metric();
+
 -- ── Indexes (PK and UNIQUE columns are indexed automatically) ──
 CREATE INDEX idx_creator_niches_niche   ON creator_niches (niche_id);
 CREATE INDEX idx_creators_followers     ON creators (follower_count);           -- FR-17

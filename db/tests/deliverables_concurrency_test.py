@@ -100,9 +100,13 @@ class Fixture:
 
     def cleanup(self):
         with connect() as conn:
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute("""DELETE FROM performance_metrics pm USING deliverables d
                             WHERE pm.deliverable_id = d.deliverable_id AND d.collaboration_id = %s""",
                          (self.collaboration_id,))
+            conn.execute("""DELETE FROM revision_requests r USING deliverables d
+                            WHERE r.deliverable_id = d.deliverable_id AND d.collaboration_id = %s""",
+                         (self.collaboration_id,))   # replica mode skips ON DELETE CASCADE
             conn.execute("DELETE FROM deliverables WHERE collaboration_id = %s", (self.collaboration_id,))
             conn.execute("DELETE FROM collaborations WHERE collaboration_id = %s", (self.collaboration_id,))
             conn.execute("DELETE FROM applications WHERE campaign_id = %s", (self.campaign_id,))
@@ -167,22 +171,29 @@ def scenario_metric_order(fx):
     day = lambda n: fx.today - timedelta(days=n)                  # noqa: E731
     values = lambda views: {"views": views, "likes": 0, "comments": 0, "clicks": 0}   # noqa: E731
 
-    # 2a control: the neighbour check without the lock (what add_metric would be without FOR NO KEY UPDATE)
+    # 2a the neighbour check without the application's lock (add_metric without FOR NO KEY UPDATE): both checks
+    #    pass; since Milestone 4 the guard trigger trg_guard_metric of schema.sql refuses the second insert
     did = fx.deliverable("approved")
     fx.row("INSERT INTO performance_metrics (deliverable_id, measured_on, views) VALUES (%s, %s, 1000) RETURNING 1",
            (did, day(5)))
+    outcomes = []
     with connect() as conn_a, connect() as conn_b:
         for conn, (n, views) in ((conn_a, (2, 3000)), (conn_b, (3, 4000))):          # both check first ...
             repo._check_running_totals(conn, did, day(n), values(views))
         for conn, (n, views) in ((conn_a, (2, 3000)), (conn_b, (3, 4000))):          # ... then both insert
-            conn.execute("INSERT INTO performance_metrics (deliverable_id, measured_on, views, likes, comments, clicks) "
-                         "VALUES (%(deliverable_id)s, %(measured_on)s, %(views)s, %(likes)s, %(comments)s, %(clicks)s)",
-                         {"deliverable_id": did, "measured_on": day(n), **values(views)})
-            conn.commit()
+            try:
+                conn.execute("INSERT INTO performance_metrics (deliverable_id, measured_on, views, likes, comments, "
+                             "clicks) VALUES (%(deliverable_id)s, %(measured_on)s, %(views)s, %(likes)s, %(comments)s, "
+                             "%(clicks)s)", {"deliverable_id": did, "measured_on": day(n), **values(views)})
+                conn.commit()
+                outcomes.append("stored")
+            except psycopg.errors.RaiseException:
+                conn.rollback()
+                outcomes.append("refused by the trigger")
     series = [r["views"] for r in fx.row(
         "SELECT views FROM performance_metrics WHERE deliverable_id = %s ORDER BY measured_on", (did,))]
-    print(f"  2a without the lock: stored views by day {series}")
-    check("control: the race is real (the series goes down: 4000 before 3000)", series == [1000, 4000, 3000])
+    print(f"  2a without the application's lock: A {outcomes[0]}, B {outcomes[1]}; stored views by day {series}")
+    check("the database trigger keeps the series from going down", series == [1000, 3000])
 
     # 2b the repository function with the lock
     did = fx.deliverable("approved")

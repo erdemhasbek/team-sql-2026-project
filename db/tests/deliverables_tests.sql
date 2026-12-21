@@ -60,16 +60,17 @@ BEGIN
     format('UPDATE deliverables SET status = %L, submitted_at = now() WHERE deliverable_id = %s', 'submitted', d_pending), '23514');
   PERFORM pg_temp.expect_reject(5, 'Invalid deliverable status',
     format('UPDATE deliverables SET status = %L WHERE deliverable_id = %s', 'done', d_pending), '23514');
+  PERFORM pg_temp.expect_accept(8, 'Submit the deliverable (pending -> submitted)',
+    format('UPDATE deliverables SET status = %L, content_url = %L, submitted_at = now() WHERE deliverable_id = %s',
+           'submitted', 'https://x.example/p', d_pending));
+
+  -- after the submit: submitted -> approved needs approved_at >= submitted_at (CHECK)
   PERFORM pg_temp.expect_reject(6, 'Approved deliverable without approved_at',
     format('UPDATE deliverables SET status = %L, content_url = %L, submitted_at = now() WHERE deliverable_id = %s',
            'approved', 'https://x.example/p', d_pending), '23514');
   PERFORM pg_temp.expect_reject(7, 'approved_at earlier than submitted_at',
     format('UPDATE deliverables SET status = %L, content_url = %L, submitted_at = now(), approved_at = now() - interval ''1 day'' WHERE deliverable_id = %s',
            'approved', 'https://x.example/p', d_pending), '23514');
-  PERFORM pg_temp.expect_accept(8, 'Submit the deliverable (pending -> submitted)',
-    format('UPDATE deliverables SET status = %L, content_url = %L, submitted_at = now() WHERE deliverable_id = %s',
-           'submitted', 'https://x.example/p', d_pending));
-
   -- revision_requests
   PERFORM pg_temp.expect_reject(9, 'Revision request without feedback',
     format('INSERT INTO revision_requests(deliverable_id, feedback) VALUES (%s, NULL)', d_pending), '23502');
@@ -88,16 +89,24 @@ BEGIN
   PERFORM pg_temp.expect_reject(13, 'Negative views',
     format('INSERT INTO performance_metrics(deliverable_id, measured_on, views) VALUES (%s, current_date - 1, -5)', d_approved), '23514');
   PERFORM pg_temp.expect_accept(14, 'Views above the INTEGER range (BIGINT)',
-    format('INSERT INTO performance_metrics(deliverable_id, measured_on, views) VALUES (%s, current_date - 1, 5000000000)', d_approved));
-  PERFORM pg_temp.expect_reject(15, 'Delete a deliverable that has metrics (RESTRICT)',
-    format('DELETE FROM deliverables WHERE deliverable_id = %s', d_approved), '23503');
+    format('INSERT INTO performance_metrics(deliverable_id, measured_on, views, likes, comments, clicks) VALUES (%s, current_date + 1, 5000000000, 40, 5, 12)', d_approved));
+  PERFORM pg_temp.expect_reject(15, 'Delete an approved deliverable that has metrics (guard; FK RESTRICT too)',
+    format('DELETE FROM deliverables WHERE deliverable_id = %s', d_approved), 'P0001');
 
-  -- Deleting a deliverable removes its revision history (CASCADE)
-  PERFORM pg_temp.expect_accept(16, 'Delete a deliverable: revision rows cascade',
-    format('DELETE FROM deliverables WHERE deliverable_id = %s', d_pending));
+  -- A deliverable that was submitted cannot be deleted, so its revision history stays (guard)
+  PERFORM pg_temp.expect_reject(16, 'Delete a deliverable that was already submitted (guard)',
+    format('DELETE FROM deliverables WHERE deliverable_id = %s', d_pending), 'P0001');
   INSERT INTO results
-    SELECT 17, 'No revision rows left after the delete', 'ACCEPT', count(*) = 0, count(*) || ' rows left'
+    SELECT 17, 'Its revision history is still there', 'ACCEPT', count(*) = 1, count(*) || ' row(s)'
     FROM revision_requests WHERE deliverable_id = d_pending;
+
+  -- Milestone 4 guard triggers
+  PERFORM pg_temp.expect_reject(18, 'Approved deliverable back to submitted (guard)',
+    format('UPDATE deliverables SET status = %L, approved_at = NULL WHERE deliverable_id = %s', 'submitted', d_approved), 'P0001');
+  PERFORM pg_temp.expect_reject(19, 'Snapshot lower than on an earlier day (guard)',
+    format('INSERT INTO performance_metrics(deliverable_id, measured_on, views) VALUES (%s, current_date + 2, 100)', d_approved), 'P0001');
+  PERFORM pg_temp.expect_reject(20, 'Snapshot for a deliverable that is not approved (guard)',
+    format('INSERT INTO performance_metrics(deliverable_id, measured_on, views) VALUES (%s, current_date, 1)', d_pending), 'P0001');
 END $$;
 
 SELECT n AS "#", test AS "Attempted operation", expected AS "Expected",

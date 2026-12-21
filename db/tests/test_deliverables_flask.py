@@ -66,10 +66,15 @@ class DeliverablesFlaskTests(unittest.TestCase):
 
     def tearDown(self):
         with psycopg.connect(TEST_DATABASE_URL) as conn:          # one transaction
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute("""DELETE FROM performance_metrics pm USING deliverables d, collaborations co
                             WHERE pm.deliverable_id = d.deliverable_id
                               AND d.collaboration_id = co.collaboration_id AND co.campaign_id = ANY(%s)""",
                          (self.campaign_ids,))
+            conn.execute("""DELETE FROM revision_requests r USING deliverables d, collaborations co
+                            WHERE r.deliverable_id = d.deliverable_id
+                              AND d.collaboration_id = co.collaboration_id AND co.campaign_id = ANY(%s)""",
+                         (self.campaign_ids,))   # replica mode skips ON DELETE CASCADE
             conn.execute("""DELETE FROM deliverables d USING collaborations co
                             WHERE d.collaboration_id = co.collaboration_id AND co.campaign_id = ANY(%s)""",
                          (self.campaign_ids,))
@@ -238,10 +243,12 @@ class DeliverablesFlaskTests(unittest.TestCase):
         self.assertIsNone(sql("SELECT 1 FROM deliverables WHERE collaboration_id = %s", (self.collaboration_id,)))
 
     def test_no_new_deliverable_on_a_completed_collaboration(self):
+        self.add_deliverable("approved")                 # a completed collaboration has approved deliverables only
         self.set_collaboration_status("completed")
         self.post_as(self.brand_id, f"/collaborations/{self.collaboration_id}/deliverables",
                      {"title": "Late idea", "due_date": str(self.today + timedelta(days=3))})
-        self.assertIsNone(sql("SELECT 1 FROM deliverables WHERE collaboration_id = %s", (self.collaboration_id,)))
+        self.assertIsNone(sql("SELECT 1 FROM deliverables WHERE collaboration_id = %s AND title = 'Late idea'",
+                              (self.collaboration_id,)))
 
     def test_edit_only_while_pending_and_due_date_rules(self):
         overdue = self.add_deliverable(due_in_days=-3)
