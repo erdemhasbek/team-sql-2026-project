@@ -51,6 +51,7 @@ class MatchingFixtures:
 
     def drop_fixtures(self):
         with psycopg.connect(TEST_DATABASE_URL) as conn:          # one transaction, FK order
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             conn.execute("DELETE FROM collaborations WHERE campaign_id = ANY(%s)", (self.campaign_ids,))
             conn.execute("DELETE FROM applications WHERE campaign_id = ANY(%s)", (self.campaign_ids,))
             conn.execute("DELETE FROM invitations WHERE campaign_id = ANY(%s)", (self.campaign_ids,))
@@ -313,19 +314,22 @@ class MatchingFlaskTests(MatchingFixtures, unittest.TestCase):
         self.post_as(self.brand_id, f"/applications/{application_id}/accept", {"seen_fee": "1000"})
         self.assertIn("account is suspended.", self.flashes())
         other = self.create_application(self.creator_id)
+        # closing cancels the pending requests (a closed campaign keeps none: trg_guard_closed_campaign)
+        sql("UPDATE applications SET status = 'cancelled', resolved_at = now() WHERE campaign_id = %s "
+            "AND status = 'pending'", (self.campaign_id,))
         sql("UPDATE campaigns SET status = 'closed' WHERE campaign_id = %s", (self.campaign_id,))
         self.post_as(self.brand_id, f"/applications/{other}/accept", {"seen_fee": "1000"})
-        self.assertIn("Not accepted: This campaign is closed.", self.flashes())
+        self.assertIn("no longer pending (it is cancelled)", self.flashes())
         self.assertEqual(self.collaborations(), [])
 
     def test_nfr05_a_failure_inside_the_accept_rolls_everything_back(self):
         # The pair already has a collaboration (from an accepted invitation), and a stray pending application.
         # Step 3 (guarded update) succeeds, step 4 (insert) hits UNIQUE(campaign_id, creator_id):
         # the application must stay pending and no second collaboration may appear.
+        application_id = self.create_application(self.creator_id, fee=1000)   # sent before the collaboration
         invitation_id = self.create_invitation(self.creator_id, status="accepted")
         sql("""INSERT INTO collaborations (campaign_id, creator_id, invitation_id, agreed_fee)
                VALUES (%s, %s, %s, 1000)""", (self.campaign_id, self.creator_id, invitation_id))
-        application_id = self.create_application(self.creator_id, fee=1000)
         self.post_as(self.brand_id, f"/applications/{application_id}/accept", {"seen_fee": "1000"})
         self.assertIn("already has a collaboration", self.flashes())
         self.assertEqual(self.application(application_id)["status"], "pending")

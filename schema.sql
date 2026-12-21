@@ -155,6 +155,61 @@ CREATE TABLE invitations (
     CHECK (resolved_at >= created_at)
 );
 
+-- Database guards (Milestone 4) for applications and invitations (one function for both tables).
+--   INSERT: a new pending request needs an open campaign and a pair without a collaboration; it locks
+--           the campaign row FOR SHARE, so it waits for a running accept or close (FR-06, FR-08).
+--   UPDATE: campaign and creator never change; a request that is no longer pending is final; a changed
+--           fee stays within the campaign budget (FR-06 – FR-09).
+--   DELETE: only a pending request (FR-06, FR-08); answered requests stay as history.
+CREATE OR REPLACE FUNCTION guard_request() RETURNS trigger AS $$
+DECLARE
+    camp RECORD;
+    fee  NUMERIC;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.status <> 'pending' THEN
+            RAISE EXCEPTION '%: only a pending request can be deleted (this one is %)', TG_TABLE_NAME, OLD.status;
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.campaign_id <> OLD.campaign_id OR NEW.creator_id <> OLD.creator_id THEN
+            RAISE EXCEPTION '%: campaign and creator of a request cannot change', TG_TABLE_NAME;
+        END IF;
+        IF OLD.status <> 'pending' THEN
+            RAISE EXCEPTION '%: this request is % and cannot be changed', TG_TABLE_NAME, OLD.status;
+        END IF;
+    END IF;
+    fee := COALESCE(to_jsonb(NEW) ->> 'proposed_fee', to_jsonb(NEW) ->> 'offered_fee')::NUMERIC;
+    IF TG_OP = 'UPDATE' THEN
+        IF fee <> COALESCE(to_jsonb(OLD) ->> 'proposed_fee', to_jsonb(OLD) ->> 'offered_fee')::NUMERIC
+           AND fee > (SELECT budget FROM campaigns WHERE campaign_id = NEW.campaign_id) THEN
+            RAISE EXCEPTION '%: fee % is higher than the campaign budget', TG_TABLE_NAME, fee;
+        END IF;
+        RETURN NEW;
+    END IF;
+    SELECT status, budget INTO camp FROM campaigns WHERE campaign_id = NEW.campaign_id FOR SHARE;
+    IF fee > camp.budget THEN
+        RAISE EXCEPTION '%: fee % is higher than the campaign budget %', TG_TABLE_NAME, fee, camp.budget;
+    END IF;
+    IF NEW.status = 'pending' THEN
+        IF camp.status <> 'open' THEN
+            RAISE EXCEPTION '%: campaign % is closed', TG_TABLE_NAME, NEW.campaign_id;
+        END IF;
+        IF EXISTS (SELECT 1 FROM collaborations
+                   WHERE campaign_id = NEW.campaign_id AND creator_id = NEW.creator_id) THEN
+            RAISE EXCEPTION '%: this creator already has a collaboration in campaign %', TG_TABLE_NAME, NEW.campaign_id;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_guard_application BEFORE INSERT OR UPDATE OR DELETE ON applications
+    FOR EACH ROW EXECUTE FUNCTION guard_request();
+CREATE TRIGGER trg_guard_invitation BEFORE INSERT OR UPDATE OR DELETE ON invitations
+    FOR EACH ROW EXECUTE FUNCTION guard_request();
+
 -- ── Collaborations and money ───────────────────────────── Emir Selim İslam
 -- Exactly one source: the accepted application OR the accepted invitation.
 -- The composite FKs guarantee that the source belongs to the same campaign and creator.

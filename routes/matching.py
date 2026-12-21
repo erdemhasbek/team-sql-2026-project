@@ -447,6 +447,8 @@ def accept_application(application_id):
                    FROM applications a JOIN users u ON u.user_id = a.creator_id
                    WHERE a.application_id = %(id)s
                    FOR UPDATE OF a""", {"id": application_id})
+            if current is None:                                  # deleted by the creator in the meantime
+                raise Refused("Nothing changed: this application was deleted in the meantime.")
             if current["status"] != "pending":
                 raise Refused(request_is_gone("application", current["status"]))
             if seen_fee is None or current["proposed_fee"] != seen_fee:
@@ -694,6 +696,8 @@ def accept_invitation(invitation_id):
                 """SELECT status, offered_fee FROM invitations
                    WHERE invitation_id = %(id)s
                    FOR UPDATE""", {"id": invitation_id})
+            if current is None:                                  # deleted by the brand in the meantime
+                raise Refused("Nothing changed: this invitation was deleted in the meantime.")
             if current["status"] != "pending":
                 raise Refused(request_is_gone("invitation", current["status"]))
             if seen_fee is None or current["offered_fee"] != seen_fee:

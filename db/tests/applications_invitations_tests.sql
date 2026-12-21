@@ -128,14 +128,23 @@ BEGIN
   PERFORM pg_temp.expect_rows(18, 'Valid collaboration from the accepted application',
     format('INSERT INTO collaborations (campaign_id, creator_id, application_id, agreed_fee)
             VALUES (%s, %s, %s, 1500)', ca, cr, app), 1);
-  PERFORM pg_temp.expect_reject(19, 'Second collaboration for the same pair (from its invitation)',
+  PERFORM pg_temp.expect_reject(19, 'Second collaboration for the pair from its pending invitation (guard)',
     format('INSERT INTO collaborations (campaign_id, creator_id, invitation_id, agreed_fee)
-            VALUES (%s, %s, %s, 1400)', ca, cr, inv), '23505');
-  PERFORM pg_temp.expect_reject(20, 'Delete an application that is the source of a collaboration',
-    format('DELETE FROM applications WHERE application_id = %s', app), '23503');
+            VALUES (%s, %s, %s, 1400)', ca, cr, inv), 'P0001');
+  PERFORM pg_temp.expect_reject(20, 'Delete the accepted application of a collaboration (guard)',
+    format('DELETE FROM applications WHERE application_id = %s', app), 'P0001');
   PERFORM pg_temp.expect_rows(21, 'Cancel the pair''s other pending request (invitation)',
     format('UPDATE invitations SET status = %L, resolved_at = now() WHERE campaign_id = %s AND creator_id = %s AND status = %L',
            'cancelled', ca, cr, 'pending'), 1);
+
+  -- ── Milestone 4 guard triggers (trg_guard_application / trg_guard_invitation) ─────
+  PERFORM pg_temp.expect_reject(22, 'Change the fee of an accepted application (guard)',
+    format('UPDATE applications SET proposed_fee = 100 WHERE application_id = %s', app), 'P0001');
+  PERFORM pg_temp.expect_reject(23, 'Application with a fee above the campaign budget (guard)',
+    format('INSERT INTO applications (campaign_id, creator_id, proposed_fee) VALUES (%s, %s, 6000)', ca, cr2), 'P0001');
+  UPDATE campaigns SET status = 'closed' WHERE campaign_id = ca2;
+  PERFORM pg_temp.expect_reject(24, 'Pending invitation to a closed campaign (guard)',
+    format('INSERT INTO invitations (campaign_id, creator_id, offered_fee) VALUES (%s, %s, 100)', ca2, cr2), 'P0001');
 END $$;
 
 SELECT no, test, expected, actual, CASE WHEN passed THEN 'PASS' ELSE 'FAIL' END AS result
