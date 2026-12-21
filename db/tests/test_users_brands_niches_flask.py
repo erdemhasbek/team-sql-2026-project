@@ -69,6 +69,7 @@ class UsersBrandsNichesFlaskTests(unittest.TestCase):
 
     def tearDown(self):
         with psycopg.connect(TEST_DATABASE_URL) as conn:          # one transaction, FK order
+            conn.execute("SET session_replication_role = replica")   # cleanup: skip the guard triggers of schema.sql
             if self.collaboration_ids:   # paid payments are protected by trg_protect_final_payments
                 conn.execute("ALTER TABLE payments DISABLE TRIGGER trg_protect_final_payments")
                 conn.execute("DELETE FROM payments WHERE collaboration_id = ANY(%s)", (self.collaboration_ids,))
@@ -76,6 +77,7 @@ class UsersBrandsNichesFlaskTests(unittest.TestCase):
             conn.execute("DELETE FROM collaborations WHERE collaboration_id = ANY(%s)", (self.collaboration_ids,))
             conn.execute("DELETE FROM applications WHERE campaign_id = ANY(%s)", (self.campaign_ids,))
             conn.execute("DELETE FROM campaigns WHERE campaign_id = ANY(%s)", (self.campaign_ids,))
+            conn.execute("SET session_replication_role = origin")    # users: ON DELETE CASCADE removes brands and creators
             conn.execute("DELETE FROM creator_niches WHERE creator_id = ANY(%s)", (self.user_ids,))
             conn.execute("DELETE FROM users WHERE user_id = ANY(%s) OR email LIKE %s",
                          (self.user_ids, f"%{self.tag}%@example.invalid"))
