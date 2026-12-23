@@ -302,11 +302,12 @@ def my_applications():
     page = page_number()
     rows = query_all(
         """SELECT a.application_id, a.campaign_id, c.title AS campaign, b.company_name AS brand,
-                  c.status AS campaign_status, a.proposed_fee, a.cover_note, a.status,
+                  c.brand_id, bu.status AS brand_status, c.status AS campaign_status, a.proposed_fee, a.cover_note, a.status,
                   a.created_at, a.resolved_at, co.collaboration_id
            FROM applications a
            JOIN campaigns c ON c.campaign_id = a.campaign_id
            JOIN brands b    ON b.brand_id = c.brand_id
+           JOIN users bu    ON bu.user_id = c.brand_id
            LEFT JOIN collaborations co ON co.application_id = a.application_id
            WHERE a.creator_id = %(me)s
              AND (%(status)s::text IS NULL OR a.status = %(status)s)
@@ -497,6 +498,17 @@ def reject_application(application_id):
 
 
 # ═══════════════════════════════ brand: invitations (FR-08) ══════════════════════════════════
+
+@bp.route("/creators/<int:creator_id>/invite")
+@role_required("brand")
+def choose_campaign(creator_id):
+    """The campaign chosen on a creator's profile (?campaign_id=) opens its invitation form."""
+    campaign_id = parse_int(request.args.get("campaign_id"))
+    if campaign_id is None:
+        flash("Choose a campaign.", "error")
+        return redirect(url_for("creator_campaigns.public_creator_profile", creator_id=creator_id))
+    return redirect(url_for("matching.invite", campaign_id=campaign_id, creator_id=creator_id))
+
 
 @bp.route("/brands/campaigns/<int:campaign_id>/invite/<int:creator_id>", methods=["GET", "POST"])
 @role_required("brand")

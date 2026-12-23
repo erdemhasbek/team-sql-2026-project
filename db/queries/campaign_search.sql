@@ -1,5 +1,5 @@
 -- FR-05 / Q-03 / NFR-04: psycopg named parameters.
-SELECT c.campaign_id, c.title, c.requirements, c.budget, c.start_date,
+SELECT c.campaign_id, c.brand_id, c.title, c.requirements, c.budget, c.start_date,
        c.end_date, b.company_name, n.name AS niche,
        COUNT(a.application_id) AS application_count
 FROM campaigns c

@@ -17,9 +17,15 @@
   {% if has_endpoint('matching.brand_invitations') %}
   · <a href="{{ url_for('matching.brand_invitations', campaign_id=campaign.campaign_id) }}">Invitations</a>
   {% endif %}
+  {% if has_endpoint('collaborations.list_collaborations') %}
+  · <a href="{{ url_for('collaborations.list_collaborations', campaign_id=campaign.campaign_id) }}">Collaborations</a>
+  {% endif %}
+  {% if has_endpoint('deliverables.top_creators_report') %}
+  · <a href="{{ url_for('deliverables.top_creators_report', campaign_id=campaign.campaign_id) }}">Top creators</a>
+  {% endif %}
 </p>
 {% endif %}
-<p>
+<div class="button-row">
   <a href="{{ url_for('creator_campaigns.campaign_edit', campaign_id=campaign.campaign_id) }}"><button type="button">Edit</button></a>
   {% if campaign.status == "open" %}
   <form method="post" action="{{ url_for('creator_campaigns.campaign_status', campaign_id=campaign.campaign_id, status='close') }}" class="inline">
@@ -39,5 +45,5 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="danger" onclick="return confirm('Delete this campaign?')">Delete</button>
   </form>
-</p>
+</div>
 {% endblock %}

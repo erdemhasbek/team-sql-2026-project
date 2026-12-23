@@ -13,15 +13,19 @@
 {% if brand.description %}<p>{{ brand.description }}</p>{% endif %}
 
 <h2>Open campaigns</h2>
+{% set can_apply = g.user and g.user.role == 'creator' and has_endpoint('matching.apply') %}
 {% if open_campaigns %}
 <table>
-  <tr><th>Campaign</th><th>Niche</th><th class="num">Budget</th><th>Dates</th></tr>
+  <tr><th>Campaign</th><th>Niche</th><th class="num">Budget</th><th>Dates</th>{% if can_apply %}<th></th>{% endif %}</tr>
   {% for c in open_campaigns %}
   <tr>
     <td>{{ c.title }}</td>
     <td>{{ c.niche }}</td>
     <td class="num">{{ c.budget }}</td>
     <td>{{ c.start_date }} – {{ c.end_date }}</td>
+    {% if can_apply %}
+    <td class="actions">{% if c.accepts_requests %}<a href="{{ url_for('matching.apply', campaign_id=c.campaign_id) }}">Apply</a>{% else %}<span class="muted">ended</span>{% endif %}</td>
+    {% endif %}
   </tr>
   {% endfor %}
 </table>

@@ -35,7 +35,7 @@
   {% for campaign in rows %}
   <tr>
     <td><strong>{{ campaign.title }}</strong><br><span class="muted">{{ campaign.requirements }}</span></td>
-    <td>{{ campaign.company_name }}</td>
+    <td>{% if has_endpoint('brands.public_profile') %}<a href="{{ url_for('brands.public_profile', brand_id=campaign.brand_id) }}">{{ campaign.company_name }}</a>{% else %}{{ campaign.company_name }}{% endif %}</td>
     <td>{{ campaign.niche }}</td>
     <td class="num">{{ campaign.budget }}</td>
     <td>{{ campaign.start_date }} – {{ campaign.end_date }}</td>

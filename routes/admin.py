@@ -43,7 +43,9 @@ def users():
 
     rows = query_all(
         """
-        SELECT user_id, email, role, status, created_at
+        SELECT user_id, email, role, status, created_at,
+               EXISTS (SELECT 1 FROM brands b WHERE b.brand_id = users.user_id)
+                 OR EXISTS (SELECT 1 FROM creators c WHERE c.creator_id = users.user_id) AS has_profile
         FROM users
         WHERE (%(role)s = '' OR role = %(role)s)
           AND (%(status)s = '' OR status = %(status)s)

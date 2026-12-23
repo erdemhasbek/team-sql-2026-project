@@ -169,11 +169,14 @@ def render_detail(collaboration_id, form=None, form_errors=None):
         """SELECT co.collaboration_id, co.campaign_id, co.creator_id, co.application_id, co.invitation_id,
                   co.agreed_fee, co.status, co.created_at, co.ended_at,
                   ca.title AS campaign, ca.brand_id, b.company_name AS brand, cr.display_name AS creator,
+                  bu.status AS brand_status, cu.status AS creator_status,
                   COALESCE(p.paid, 0) AS paid, COALESCE(p.pending, 0) AS pending
            FROM collaborations co
            JOIN campaigns ca ON ca.campaign_id = co.campaign_id
            JOIN brands b     ON b.brand_id = ca.brand_id
            JOIN creators cr  ON cr.creator_id = co.creator_id
+           JOIN users bu     ON bu.user_id = ca.brand_id
+           JOIN users cu     ON cu.user_id = co.creator_id
            LEFT JOIN (SELECT collaboration_id,
                              SUM(amount) FILTER (WHERE status = 'paid')    AS paid,
                              SUM(amount) FILTER (WHERE status = 'pending') AS pending

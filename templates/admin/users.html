@@ -31,7 +31,9 @@
   {% for u in rows %}
   <tr class="{% if u.status == 'suspended' %}suspended{% endif %}">
     <td>{{ u.user_id }}</td>
-    <td>{{ u.email }}</td>
+    <td>{% if u.has_profile and u.status == 'active' and u.role == 'brand' and has_endpoint('brands.public_profile') %}<a href="{{ url_for('brands.public_profile', brand_id=u.user_id) }}">{{ u.email }}</a>
+        {%- elif u.has_profile and u.status == 'active' and u.role == 'creator' and has_endpoint('creator_campaigns.public_creator_profile') %}<a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=u.user_id) }}">{{ u.email }}</a>
+        {%- else %}{{ u.email }}{% endif %}</td>
     <td><span class="badge">{{ u.role }}</span></td>
     <td>{{ u.status }}</td>
     <td>{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '' }}</td>

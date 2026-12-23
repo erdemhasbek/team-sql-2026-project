@@ -59,6 +59,9 @@
       {% elif a.collaboration_id %}
         <a href="{{ url_for('collaborations.show_collaboration', collaboration_id=a.collaboration_id) }}">Collaboration</a>
       {% endif %}
+      {% if a.status != 'accepted' and not a.invitation_status and not blocked and a.creator_status == 'active' %}
+        <a href="{{ url_for('matching.invite', campaign_id=campaign.campaign_id, creator_id=a.creator_id) }}">Invite</a>
+      {% endif %}
     </td>
   </tr>
   {% endfor %}

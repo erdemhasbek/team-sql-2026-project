@@ -136,7 +136,7 @@ def creator_profile():
         }
     return render_template(
         "creator_campaigns/creator_profile.html",
-        creator=creator, niches=niches, selected=selected,
+        creator=creator, niches=niches, selected=selected, has_profile=bool(creator["display_name"]),
         platforms=PLATFORMS,
     )
 
@@ -146,7 +146,20 @@ def public_creator_profile(creator_id):
     creator = repo.public_creator(get_db(), creator_id)
     if creator is None:
         abort(404)
-    return render_template("creator_campaigns/public_creator.html", creator=creator)
+    campaigns = None
+    if g.user and g.user["role"] == "brand":
+        # campaigns this creator can still be invited to (same rules as matching.invite)
+        campaigns = query_all(
+            """SELECT c.campaign_id, c.title, n.name AS niche
+               FROM campaigns c JOIN niches n ON n.niche_id = c.niche_id
+               WHERE c.brand_id = %(uid)s AND c.status = 'open' AND c.end_date >= CURRENT_DATE
+                 AND NOT EXISTS (SELECT 1 FROM invitations i
+                                 WHERE i.campaign_id = c.campaign_id AND i.creator_id = %(creator_id)s)
+                 AND NOT EXISTS (SELECT 1 FROM collaborations co
+                                 WHERE co.campaign_id = c.campaign_id AND co.creator_id = %(creator_id)s)
+               ORDER BY c.title, c.campaign_id""",
+            {"uid": g.user["user_id"], "creator_id": creator_id})
+    return render_template("creator_campaigns/public_creator.html", creator=creator, campaigns=campaigns)
 
 
 @bp.route("/brands/campaigns")

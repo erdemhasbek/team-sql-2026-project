@@ -12,4 +12,22 @@
   {% endif %}
 </p>
 {% if creator.bio %}<p>{{ creator.bio }}</p>{% endif %}
+{% if g.user and g.user.user_id == creator.creator_id %}
+<p><a href="{{ url_for('creator_campaigns.creator_profile') }}">Edit my profile</a></p>
+{% endif %}
+{% if campaigns is not none and has_endpoint('matching.choose_campaign') %}
+<h2 id="invite">Invite to a campaign</h2>
+{% if campaigns %}
+<form method="get" action="{{ url_for('matching.choose_campaign', creator_id=creator.creator_id) }}" class="filters">
+  <label>Campaign
+    <select name="campaign_id" required>
+      {% for c in campaigns %}<option value="{{ c.campaign_id }}">{{ c.title }} ({{ c.niche }})</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Write invitation</button>
+</form>
+{% else %}
+<p class="muted">No open campaign left: this creator is already invited to, or works on, all of your open campaigns.</p>
+{% endif %}
+{% endif %}
 {% endblock %}

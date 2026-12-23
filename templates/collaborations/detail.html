@@ -3,9 +3,9 @@
 {% block content %}
 <h1>Collaboration #{{ co.collaboration_id }}</h1>
 <p><strong>Status:</strong> <span class="badge {{ co.status }}">{{ co.status }}</span></p>
-<p><strong>Campaign:</strong> {{ co.campaign }}</p>
-<p><strong>Brand:</strong> {{ co.brand }}</p>
-<p><strong>Creator:</strong> {{ co.creator }}</p>
+<p><strong>Campaign:</strong> {% if is_brand and has_endpoint('creator_campaigns.brand_campaign_detail') %}<a href="{{ url_for('creator_campaigns.brand_campaign_detail', campaign_id=co.campaign_id) }}">{{ co.campaign }}</a>{% else %}{{ co.campaign }}{% endif %}</p>
+<p><strong>Brand:</strong> {% if co.brand_status == 'active' and has_endpoint('brands.public_profile') %}<a href="{{ url_for('brands.public_profile', brand_id=co.brand_id) }}">{{ co.brand }}</a>{% else %}{{ co.brand }}{% endif %}</p>
+<p><strong>Creator:</strong> {% if co.creator_status == 'active' and has_endpoint('creator_campaigns.public_creator_profile') %}<a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=co.creator_id) }}">{{ co.creator }}</a>{% else %}{{ co.creator }}{% endif %}</p>
 <p><strong>Source:</strong> {% if co.application_id %}application #{{ co.application_id }}{% else %}invitation #{{ co.invitation_id }}{% endif %}</p>
 <p><strong>Dates:</strong> {{ co.created_at.strftime('%Y-%m-%d %H:%M') }} – {{ co.ended_at.strftime('%Y-%m-%d %H:%M') if co.ended_at else 'ongoing' }}</p>
 <p><strong>Deliverables:</strong> {{ deliverables.approved }} of {{ deliverables.total }} approved

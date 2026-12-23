@@ -123,7 +123,8 @@ def public_profile(brand_id: int):
 
     open_campaigns = query_all(
         """
-        SELECT c.campaign_id, c.title, n.name AS niche, c.budget, c.start_date, c.end_date
+        SELECT c.campaign_id, c.title, n.name AS niche, c.budget, c.start_date, c.end_date,
+               c.end_date >= CURRENT_DATE AS accepts_requests
         FROM campaigns c
         JOIN niches n ON n.niche_id = c.niche_id
         WHERE c.brand_id = %(brand_id)s AND c.status = 'open'

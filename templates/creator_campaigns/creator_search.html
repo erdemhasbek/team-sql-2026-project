@@ -36,7 +36,8 @@
     <td><strong>{{ creator.display_name }}</strong>{% if creator.bio %}<br><span class="muted">{{ creator.bio }}</span>{% endif %}</td>
     <td>{{ creator.main_platform }}</td>
     <td class="num">{{ creator.follower_count }}</td>
-    <td><a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id) }}">View profile</a></td>
+    <td class="actions"><a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id) }}">View profile</a>
+      {% if has_endpoint('matching.choose_campaign') %}· <a href="{{ url_for('creator_campaigns.public_creator_profile', creator_id=creator.creator_id, _anchor='invite') }}">Invite</a>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>
